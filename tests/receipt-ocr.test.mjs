@@ -72,3 +72,22 @@ test('organization label confusion is tolerated only on the same line with a val
  assert.equal(parseReceiptText('ORG.NR 916759542').organization_number,null);
  assert.equal(parseReceiptText('ORG.NR\nTLF 916759541').organization_number,null);
 });
+test('explicit net subtotal and gross total reconcile one explicit VAT rate and amount',()=>{
+ const d=parseReceiptText('FIKTIV TESTKVITTERING\nIKKE ET EKTE BILAG\nDemo Butikk (TEST)\nDato: 24.12.2026\nKvittering: ONYX-241226\nVare Beløp\nTestvare 1 125,00\nTestvare 2 250,00\nSum ekskl. mva 300,00\nMVA 25% 75,00\nTOTAL NOK 375,00\nKORT — FIKTIV BETALING\nIngen regnskapsføring');
+ assert.equal(d.net,300);assert.equal(d.vat,75);assert.equal(d.gross,375);assert.equal(d.currency,'NOK');assert.equal(d.purchase_date,'2026-12-24');assert.equal(d.payment_method,'Kort');
+ assert.deepEqual(d.vat_rates,[{rate:25,net:300,vat:75,gross:375}]);assert.equal(d.vendor,null);
+});
+test('an explicit rate with contradictory amounts, more than one rate, or no independent net is not inferred',()=>{
+ for(const text of [
+  'Sum ekskl. MVA 300,00\nMVA 25% 74,00\nTOTAL NOK 375,00',
+  'Sum ekskl. MVA 300,00\nMVA 15% 75,00\nTOTAL NOK 375,00',
+  'Sum ekskl. MVA 300,00\nMVA 25% 75,00\nMVA 15% 45,00\nTOTAL NOK 375,00',
+  'MVA 25% 75,00\nTOTAL NOK 375,00',
+  'Sum ekskl. MVA 300,00\nMVA 25% 75,0\nTOTAL NOK 375,00',
+  'Sum ekskl. MVA 300,00\nMVA 25% 75,00\nTOTAL NOK 375,00\nTOTAL NOK 400,00'
+ ]){const d=parseReceiptText(text);assert.equal(d.vat,null);assert.deepEqual(d.vat_rates,[]);}
+});
+test('explicit VAT subtotal does not override true total',()=>{
+ const d=parseReceiptText('Sum ekskl. mva 300,00\nSum MVA 75,00\nTOTAL NOK 375,00');
+ assert.equal(d.net,300);assert.equal(d.vat,75);assert.equal(d.gross,375);
+});

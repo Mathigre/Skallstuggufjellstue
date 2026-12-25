@@ -6,7 +6,10 @@ export function parseReceiptText(text){
  const numbers=s=>[...s.replace(/([,.])\s+(?=\d{2}\b)/g,'$1').matchAll(/-?(?:\d{1,3}(?:[ .]\d{3})+|\d+)[,.]\d{2}(?!\d)/g)].map(m=>Number(m[0].slice(0,-3).replace(/[ .]/g,'')+'.'+m[0].slice(-2)));
  const amount=s=>{const values=[...new Set(numbers(s))];return values.length===1?values[0]:null;};
  for(const [key,re] of [['gross',/^(?:total(?:t|beløp|belep)?(?:\s+ink(?:l(?:usiv(?:e)?)?)?\.?\s*(?:moms|mva))?(?:\s+nok)?|sum|å betale|a betale)\s*[: ]/i],['net',/^(?:netto|sum eks(?:kl)?\.?\s*mva)\s*[: ]/i],['vat',/^(?:mva|mva-beløp|sum mva)\s*[: ]/i]]){
- const values=lines.filter(l=>re.test(l)&&!/%/.test(l)).map(amount).filter(v=>v!==null);
+ // "Sum ekskl. MVA" / "Sum MVA" are subtotals, not competing
+ // receipt totals. Keep genuine "Sum"/"Total" candidates conservative.
+ const subTotal=/^sum\s+(?:eks(?:kl(?:usiv(?:e)?)?)?\.?\s*(?:mva|moms)|mva\b|moms\b|netto\b)/i;
+ const values=lines.filter(l=>re.test(l)&&!/%/.test(l)&&(key!=='gross'||!subTotal.test(l))).map(amount).filter(v=>v!==null);
  const unique=[...new Set(values)];if(unique.length===1)d[key]=unique[0];if(key==='gross'){totalCandidates=unique;if(unique.length>1)conflictingTotals=true;}
  }
  const agrees=(a,b)=>Math.abs(Math.round(a*100)-Math.round(b*100))<=2;
@@ -98,6 +101,25 @@ export function parseReceiptText(text){
  }
  if(rows.length&&d.gross!==null&&agrees(rows.reduce((s,r)=>s+r.gross,0),d.gross)){d.vat_rates=rows;d.net=Math.round(rows.reduce((s,r)=>s+r.net,0)*100)/100;d.vat=Math.round(rows.reduce((s,r)=>s+r.vat,0)*100)/100;}
  }
+ // A single explicit "MVA 25% 75,00" gives tax amount and rate,
+ // but not taxable base. Use it only when independently printed net and
+ // gross are present, no total conflict remains, and all three reconcile.
+ if(!d.vat_rates.length&&!conflictingTotals&&d.net!==null&&d.gross!==null){
+ const candidates=[];
+ let invalid=false;
+ for(const line of lines.filter(l=>/^(?:mva|moms)\s+\d{1,2}(?:[,.]0{1,2})?\s*%/i.test(l))){
+  const m=line.match(/^(?:mva|moms)\s+(0|10|12|15|25)(?:[,.]0{1,2})?\s*%\s*[:=]?\s*(-?(?:\d{1,3}(?:[ .]\d{3})+|\d+)[,.]\s*\d{2})\s*(?:NOK|kr)?\s*$/i);
+  if(!m){invalid=true;continue;}
+  const vat=amount(m[2]),rate=Number(m[1]);if(vat===null){invalid=true;continue;}
+  if(!candidates.some(c=>c.rate===rate&&agrees(c.vat,vat)))candidates.push({rate,vat});
+ }
+ if(!invalid&&candidates.length===1){
+  const {rate,vat}=candidates[0];
+  if(agrees(d.net+vat,d.gross)&&agrees(d.net*rate/100,vat)&&(d.vat===null||agrees(d.vat,vat))){
+   d.vat=vat;d.vat_rates=[{rate,net:d.net,vat,gross:d.gross}];
+  }
+ }
+ }
  // A single-rate "Herav" line explicitly gives gross and included VAT.
  if(!d.vat_rates.length)for(const line of lines.filter(l=>/^herav\b/i.test(l))){
  const m=line.match(/^herav\s+(\d{1,2})(?:[,.]0{1,2})?\s*%/i);if(!m)continue;
@@ -115,7 +137,7 @@ export function parseReceiptText(text){
  }
  const companies=lines.slice(0,12).filter(l=>/\b(?:AS|ASA|SA|ENK)\b/.test(l)&&!/[\d%]/.test(l));if(companies.length===1)d.vendor=companies[0].replace(/\s*[|]+\s*$/,'');else if(/\bELKJ[ØO]P\b/i.test(lines.slice(0,12).join(' ')))d.vendor='Elkjøp Norge';
  if(/\bNOK\b/.test(text))d.currency='NOK';
- if(/\b(?:BANK|bankkort|Visa|Mastercard|BankAxept|Contactless|PIN OK|Card)\b/i.test(text))d.payment_method='Kort';
+ if(/\b(?:BANK|bankkort|Visa|Mastercard|BankAxept|Contactless|PIN OK|Card)\b/i.test(text)||lines.some(l=>/^kort(?:\s|:|$)/i.test(l)))d.payment_method='Kort';
  // Raw OCR is shown separately in the UI, not stored as the user's bookkeeping note.
  d.notes=null;
  d.uncertainties=['Tekstlest lokalt. Kontroller alle foreslåtte verdier mot originalen.',...(derivedVat?['MVA er utledet fra en lesbar sats eller en matematisk kontrollert MVA-rad. Kontroller mot originalen.']:[]),...(unique?.length>1?['Flere datoer ble funnet. Kjøpsdato er derfor ikke valgt automatisk.']:[]),d.vendor?'Kontroller leverandørnavnet. Varelinjer og regnskapskonto må fylles ut manuelt.':'Leverandør, varelinjer og regnskapskonto må fylles ut manuelt.'];

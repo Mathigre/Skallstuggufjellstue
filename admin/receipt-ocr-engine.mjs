@@ -1,6 +1,6 @@
 import {receiptLines} from './receipt-layout.mjs?v=20261018-speed1';
 import {prepareReceipt,normalizedReceipt} from './receipt-image.mjs?v=20261018-speed1';
-import {parseReceiptText} from './receipt-ocr.mjs?v=qa20261225';
+import {parseReceiptText} from './receipt-ocr.mjs?v=qa20261225ocr2';
 const VERSION='6.0.1';
 let loading,workerPromise,active=false,progressSink=()=>{};
 export function loadOCR(){
