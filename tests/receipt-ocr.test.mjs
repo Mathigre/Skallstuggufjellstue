@@ -91,3 +91,10 @@ test('explicit VAT subtotal does not override true total',()=>{
  const d=parseReceiptText('Sum ekskl. mva 300,00\nSum MVA 75,00\nTOTAL NOK 375,00');
  assert.equal(d.net,300);assert.equal(d.vat,75);assert.equal(d.gross,375);
 });
+
+test('live receipt form uses the same conservative OCR parser as the tests', async ()=>{
+ const {readFile}=await import('node:fs/promises');
+ const live=await readFile(new URL('../admin/kvitteringer-fikenready.js',import.meta.url),'utf8');
+ assert.match(live,/import \{parseReceiptText\} from '\.\/receipt-ocr\.mjs\?/);
+ assert.match(live,/function parseReceiptTextWithFallback\(text\)\{return parseReceiptText\(text\);\}/);
+});

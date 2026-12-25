@@ -1,5 +1,5 @@
-import {parseReceiptText} from './receipt-ocr-fast.mjs';
-import {loadOCR,prepareOCR,recognizeReceipt} from './receipt-ocr-engine.mjs?v=qa20261225ocr2';
+import {parseReceiptText} from './receipt-ocr.mjs?v=qa20261225ocr3';
+import {loadOCR,prepareOCR,recognizeReceipt} from './receipt-ocr-engine.mjs?v=qa20261225ocr3';
 import {emptyData,normalizeData,validateData,textFields,moneyFields} from './receipt-data.mjs';
 const $=id=>document.getElementById(id),endpoint='https://rbphgvnwmzjeuvyrasvy.supabase.co/functions/v1/receipt-analyze';
 const fikenEndpoint='https://rbphgvnwmzjeuvyrasvy.supabase.co/functions/v1/fiken-receipt';
@@ -25,39 +25,8 @@ const accountGroups=[
 ];
 const say=(message,error=false)=>{$('status').textContent=message;$('status').className=error?'error':'';};
 function setProgress(message,percent=null){say(message);const box=$('ocrProgress'),bar=$('ocrProgressBar');if(!box||!bar)return;box.hidden=false;$('ocrProgressLabel').textContent=message;if(Number.isFinite(percent)){bar.value=Math.max(0,Math.min(100,percent));bar.setAttribute('aria-valuetext',Math.round(bar.value)+' %');}else{bar.removeAttribute('value');bar.removeAttribute('aria-valuetext');}}
-function parseReceiptTextWithFallback(text){
- const d=parseReceiptText(text),lines=text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
- const amounts=line=>[...new Set([...line.matchAll(/(?:\d{1,3}(?:[ .]\d{3})+|\d+)[,.]\s*\d{2}/g)].map(m=>{const raw=m[0].replace(/\s/g,'');return Number(raw.includes(',')?raw.replace(/\./g,'').replace(',','.'):raw);}))];
- const totalLines=lines.filter(line=>/\btotal\b/i.test(line)&&/\b(?:moms|mva)\b/i.test(line));
- const totals=[...new Set(totalLines.flatMap(amounts))];
- const explicitGross=totals.length===1?totals[0]:null;
- if(explicitGross!=null&&(d.gross==null||Math.abs(d.gross-explicitGross)>.03))d.gross=explicitGross;
- if(d.vendor==null&&(/\bELKJ[ØO]P\b/i.test(lines.slice(0,15).join(' '))||String(d.organization_number||'').replace(/\D/g,'')==='947054600'))d.vendor='Elkjøp Norge';
- const header=lines.findIndex(line=>/(?:mva|moms|muin[gs])/i.test(line)&&/grunnlag/i.test(line)&&/(?:total|lotal|jotul)/i.test(line));
- if(d.gross!=null&&header>=0){
-  for(const line of lines.slice(header+1,header+9)){
-   const match=line.match(/(?:^|\s)(\d{1,2})(?:[,.]0{1,2})?\s*%/);if(!match)continue;
-   const tail=line.slice(match.index+match[0].length);let values=amounts(tail);
-   if(values.length!==3){
-    const tokens=[...tail.matchAll(/\b[\dOQIl|Bb]{5,7}\b/g)].map(m=>Number(m[0].replace(/[OQ]/g,'0').replace(/[Il|]/g,'1').replace(/[Bb]/g,'8'))/100);
-    if(tokens.length!==3)continue;values=tokens;
-   }
-   const [net,vat,gross]=values;if(Math.abs(Math.round((net+vat-gross)*100))>2||Math.abs(Math.round((gross-d.gross)*100))>2)continue;
-   const rates=[0,10,12,15,25].filter(rate=>Math.abs(Math.round((net*rate/100-vat)*100))<=3);if(rates.length!==1)continue;
-   d.net=net;d.vat=vat;d.vat_rates=[{rate:rates[0],net,vat,gross}];
-   d.uncertainties=[...new Set([...d.uncertainties,'Beløpsraden ble kontrollert matematisk mot totalen. Bekreft likevel mot originalbilaget.'])];
-   break;
-  }
- }
- if(d.gross!=null&&(!d.vat_rates?.length||d.net==null||d.vat==null)){
-  const rates=[...new Set([...text.matchAll(/\b(0|10|12|15|25)\s*%/g)].map(m=>Number(m[1])))];
-  if(rates.length===1){const rate=rates[0];d.net=Math.round(d.gross/(1+rate/100)*100)/100;d.vat=Math.round((d.gross-d.net)*100)/100;d.vat_rates=[{rate,net:d.net,vat:d.vat,gross:d.gross}];d.uncertainties=[...new Set([...d.uncertainties,'Netto og MVA er beregnet fra én tydelig sats i MVA-tabellen. Kontroller mot originalbilaget.'])];}
- }
- if(/\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\b/i.test(text)&&d.purchase_date){
-  d.purchase_date=null;d.uncertainties=[...new Set([...d.uncertainties,'Kvitteringen inneholder flere mulige datoer. Kontroller kjøpsdatoen manuelt.'])];
- }
- d.notes=null;return d;
-}
+// Use the same conservative parser in the live form and in the OCR engine.
+function parseReceiptTextWithFallback(text){return parseReceiptText(text);}
 const scribeFrame=$('scribeFrame');
 let scribeReady=false,scribePending=null,scribeLoadPromise=null;
 function waitForScribe(){
