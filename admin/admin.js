@@ -78,14 +78,20 @@ function renderSummary() {
   const today=todayString();
   const pending=allBookings.filter(b=>b.status!=="approved"&&b.status!=="rejected").length;
   const upcoming=allBookings.filter(b=>b.status==="approved"&&b.end_date>=today).length;
-  const unpaid=allBookings.filter(b=>b.status==="approved"&&b.end_date>=today&&(b.payment_status||"unpaid")!=="paid").length;
-  const paid=allBookings.filter(b=>b.status==="approved"&&(b.payment_status||"unpaid")==="paid").length;
+  const unpaid=allBookings.filter(b=>b.status==="approved"&&!b.calendar_source_event_id&&b.end_date>=today&&(b.payment_status||"unpaid")!=="paid").length;
+  const paid=allBookings.filter(b=>b.status==="approved"&&!b.calendar_source_event_id&&(b.payment_status||"unpaid")==="paid").length;
   const arrivals14=allBookings.filter(b=>b.status==="approved"&&b.start_date>=today&&b.start_date<=new Date(Date.now()+14*86400000).toISOString().slice(0,10)).length;
   const el=document.getElementById("dashboardSummary"); if(!el)return;
   el.innerHTML=`<div class="dash-summary"><div class="dash-stat"><span>📩 Forespørsler</span><strong>${pending}</strong></div><div class="dash-stat"><span>🏡 Kommende</span><strong>${upcoming}</strong></div><div class="dash-stat"><span>🔴 Ubetalt</span><strong>${unpaid}</strong></div><div class="dash-stat"><span>✅ Betalt</span><strong>${paid}</strong></div></div><div class="dash-alert"><strong>Krever oppfølging:</strong> ${pending} forespørsel${pending===1?"":"er"}, ${unpaid} kommende ubetalt${unpaid===1?" booking":"e bookinger"} og ${arrivals14} ankomst${arrivals14===1?"":"er"} de neste 14 dagene.</div>`;
 }
 
 async function renderBookingCard(b) {
+  if(b.calendar_source_event_id){
+    const card=document.createElement("div"); card.dataset.bookingId=b.id;
+    card.className=`menu booking-card ${b.cancelled_at?"rejected":"approved"}`;
+    card.innerHTML=`<div class="booking-summary" onclick="this.parentElement.classList.toggle('open')"><div class="booking-main"><div class="booking-name">${escapeHtml(b.name||"Reservert – Google-kalender")}</div><div class="booking-period">${formatDate(b.start_date)} → ${formatDate(b.end_date)}</div></div><div class="booking-badges"><span class="badge badge-status">${b.cancelled_at?"Arkivert":"Kalenderreservasjon"}</span><span class="badge badge-status">Åpne ▾</span></div></div><div class="booking-details"><p><strong>Google-kalender · kun reservasjon</strong></p><p>${escapeHtml(b.message||"Kunde, pris og betaling er ikke registrert.")}</p><p>Ingen fakturering eller kundemelding er knyttet til denne reservasjonen. Endre perioden ved å avstemme Google-kalenderen på nytt.</p></div>`;
+    return card;
+  }
   const messages=await getMessages(b.id), payment=b.payment_status||"unpaid", overlap=b.cancelled_at?null:checkOverlap(b), isApproved=b.status==="approved";
   const div=document.createElement("div"); div.dataset.bookingId=b.id; div.className=`menu booking-card ${b.status==="approved"?"approved":b.status==="rejected"?"rejected":"pending"}`;
   const paidDate=b.paid_at?new Date(b.paid_at).toLocaleDateString("no-NO"):"";
