@@ -65,11 +65,11 @@ export function calculateQuote({ start, end, linen = 0, towels = 0, cleaning = f
   if(basementRooms)lines.push({key:'basement',label:'Soverom i kjelleren',quantity:1,unitPrice:settings.extraRooms.basement});
   if(garageRooms)lines.push({key:'garage',label:'Soverom i garasjebygget',quantity:1,unitPrice:settings.extraRooms.garage});
   const total = lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
-  const net = lines.reduce((sum, line) => sum + line.quantity * netUnitPriceFromGross(line.unitPrice, line.key), 0);
+  // Calculate on each line total, not a rounded net unit price times quantity.
+  const net = lines.reduce((sum, line) => sum + netUnitPriceFromGross(line.quantity * line.unitPrice, line.key), 0);
   return { priceVersion: PRICE_VERSION, nights, linenCount, towelCount, cleaning, basementRooms, garageRooms, lines, total, net, vat: total - net };
 }
 
 export function formatMoney(ore) {
   return new Intl.NumberFormat('nb-NO', { style: 'currency', currency: 'NOK', maximumFractionDigits: 0 }).format(ore / 100);
 }
-

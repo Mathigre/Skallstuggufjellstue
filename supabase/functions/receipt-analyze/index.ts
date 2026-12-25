@@ -7,14 +7,21 @@ const env=(name:string)=>Deno.env.get(name)||'';
 const origin=env('RECEIPT_ALLOWED_ORIGIN')||'https://skallstuggu-test.no';
 const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS','Vary':'Origin'};
 class Fault extends Error { constructor(public status:number,public code:string,message:string){super(message);} }
-const messages:Record<string,string>={SYNTHETIC_ONLY:'Testmodus: bare syntetiske testkvitteringer kan lastes opp.'};
+const faults:Record<string,{status:number,message:string}>={
+ SYNTHETIC_ONLY:{status:409,message:'Testmodus: bare syntetiske testkvitteringer kan lastes opp.'},
+ ADMIN_REQUIRED:{status:403,message:'Admininnlogging kreves.'},
+ NOT_FOUND:{status:404,message:'Kvitteringen finnes ikke.'},
+ CONFLICT:{status:409,message:'Kvitteringen er endret. Åpne den på nytt før du lagrer.'},
+ BUSY:{status:409,message:'Kvitteringen behandles. Åpne den på nytt før du prøver igjen.'},
+ INVALID_ACTION:{status:409,message:'Handlingen kan ikke utføres på kvitteringen i gjeldende tilstand.'}
+};
 const reply=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{...cors,'Content-Type':'application/json','Cache-Control':'no-store'}});
 async function database(path:string,method='GET',body?:unknown){
  const key=env('SUPABASE_SERVICE_ROLE_KEY');
  const res=await fetch(env('SUPABASE_URL')+'/rest/v1/'+path,{method,headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json',Prefer:'return=representation'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(20000)});
  if(!res.ok){
- const payload=await res.json().catch(()=>({})),code=Object.keys(messages).find(k=>payload.message===k);
- if(code)throw new Fault(['ADMIN_QUOTA','TOTAL_QUOTA'].includes(code)?429:409,code,messages[code]);
+ const payload=await res.json().catch(()=>({})),code=Object.keys(faults).find(k=>payload.message===k);
+ if(code)throw new Fault(faults[code].status,code,faults[code].message);
  if(payload.code==='23505')throw new Fault(409,'DUPLICATE','Denne originalfilen finnes allerede, eventuelt i papirkurven.');
  throw new Fault(500,'DATABASE','Kunne ikke lagre/hente kvitteringen. Ingen automatisk gjentakelse.');
  }
@@ -50,14 +57,14 @@ export async function handle(req:Request){
  if(req.method==='OPTIONS')return new Response(null,{headers:cors,status:204});
  if(req.method!=='POST')return reply({error:'Bruk POST.'},405);
  try{
- await requireAdmin(req,env);
+ const user=await requireAdmin(req,env);
  const settings=(await database('receipt_settings?id=eq.true'))[0];
  if(req.headers.get('content-type')?.startsWith('multipart/form-data')){
  const buffer=await limitedBody(req,15728640+65536);
  const form=await new Request(req.url,{method:'POST',headers:{'Content-Type':req.headers.get('content-type')!},body:buffer}).formData();
  const file=form.get('file'),synthetic=form.get('synthetic')==='true';
  if(!(file instanceof File)||!file.size||file.size>10485760)throw new Fault(400,'FILE','Velg én fil på maks 10 MB.');
- if(!settings.real_documents_enabled&&!synthetic)throw new Fault(409,'SYNTHETIC_ONLY',messages.SYNTHETIC_ONLY);
+ if(!settings.real_documents_enabled&&!synthetic)throw new Fault(409,'SYNTHETIC_ONLY',faults.SYNTHETIC_ONLY.message);
  const bytes=new Uint8Array(await file.arrayBuffer()),mime=await inspectFile(bytes);
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
  const duplicate=await database('receipts?file_hash=eq.'+hash+'&select=id');

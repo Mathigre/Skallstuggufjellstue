@@ -66,20 +66,7 @@
   const messagesEl = root.querySelector(".messages");
   const status = root.querySelector(".status");
   const conversation = [];
-  let knowledgeCache;
-  async function retrieveWebsiteText(query) {
-    try {
-      knowledgeCache ||= fetch('/chatbot-knowledge.json', { cache: 'no-cache' }).then(response => { if (!response.ok) throw new Error('Knowledge unavailable'); return response.json(); });
-      const pages = await knowledgeCache;
-      const terms = new Set(String(query).toLowerCase().match(/[a-zæøå0-9]{3,}/g) || []);
-      return pages.map(page => {
-        const words = new Set((String(page.title) + ' ' + String(page.path) + ' ' + String(page.text)).toLowerCase().match(/[a-zæøå0-9]{3,}/g) || []);
-        let score = 0; for (const term of terms) if (words.has(term)) score++;
-        return { page, score };
-      }).filter(item => item.score > 0).sort((a, b) => b.score - a.score).slice(0, 3)
-        .map(({ page }) => ({ title: page.title, path: page.path, text: String(page.text).slice(0, 3500) }));
-    } catch { return []; }
-  }
+  const unavailable = "Chatten er midlertidig utilgjengelig. Prøv igjen om litt, eller kontakt Skallstuggu på telefon 906 88 873 / skallstuggupost@gmail.com. Du kan fortsatt bruke bookingsiden.";
 
   function toggle(open) {
     panel.hidden = !open;
@@ -93,6 +80,7 @@
     bubble.textContent = text;
     messagesEl.append(bubble);
     messagesEl.scrollTop = messagesEl.scrollHeight;
+    return bubble;
   }
 
   launcher.addEventListener("click", () => toggle(panel.hidden));
@@ -102,7 +90,7 @@
     const text = input.value.trim();
     if (!text || submit.disabled) return;
     conversation.push({ role: "user", content: text });
-    addMessage("user", text);
+    const pendingBubble = addMessage("user", text);
     input.value = "";
     submit.disabled = true;
     status.textContent = "Søker på nettsiden og skriver svar…";
@@ -110,16 +98,26 @@
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: conversation.slice(-8), knowledge: await retrieveWebsiteText(text) }),
+        body: JSON.stringify({ messages: conversation.slice(-8) }),
+        signal: AbortSignal.timeout(30000),
       });
-      const data = await response.json();
-      if (!response.ok || typeof data.answer !== "string") throw new Error(data.error || "Kunne ikke hente svar.");
+      // Cloudflare can return HTML or plain text on a gateway error.
+      // Avoid exposing parser errors or arbitrary upstream error bodies to guests.
+      const data = await response.json().catch(() => null);
+      if (!response.ok || typeof data?.answer !== "string" || !data.answer.trim()) {
+        const message = response.status === 429 ? "Vent litt før du prøver igjen." : unavailable;
+        throw new Error(message);
+      }
       conversation.push({ role: "assistant", content: data.answer });
       addMessage("assistant", data.answer);
       status.textContent = "";
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Chatten er utilgjengelig.";
-      status.textContent = message;
+      // A failed request is not part of the conversation; allow safe retries.
+      conversation.pop();
+      pendingBubble.remove();
+      if (!input.value.trim()) input.value = text;
+      status.textContent = error instanceof Error && error.message === "Vent litt før du prøver igjen."
+        ? error.message : unavailable;
     } finally {
       submit.disabled = false;
       input.focus();

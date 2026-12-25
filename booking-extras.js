@@ -1,4 +1,4 @@
-import { calculateQuote, formatMoney, validateSettings } from './pricing.mjs?v=rooms1';
+import { calculateQuote, formatMoney, validateSettings } from './pricing.mjs?v=qa20261225';
 
 function bookingToday(now = new Date()) {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Oslo' }).format(now);

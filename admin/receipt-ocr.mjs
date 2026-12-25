@@ -11,10 +11,22 @@ export function parseReceiptText(text){
  }
  const agrees=(a,b)=>Math.abs(Math.round(a*100)-Math.round(b*100))<=2;
  const taxRates=[0,10,12,15,25];
- const parseVatRow=line=>{
-  const match=line.match(/(?:^|\s)(\d{1,2})(?:[,.]0{1,2})?\s*%/);if(!match)return null;
+ const vatHeader=line=>/(?:mva|moms|muin[gs])/i.test(line)&&/(?:grunnlag|arunnlag)/i.test(line)&&/(?:sum|total|lotal|jotul)/i.test(line);
+ // A heading that starts with the percentage column permits explicit rate
+ // numbers such as "15,00" without a percent character on every row.
+ const percentageFirst=line=>/^\s*(?:mva|moms)\s*%/i.test(line);
+ const baseBeforeRate=line=>/(?:grunnlag|arunnlag).*?(?:mva|moms)[-\s]*%/i.test(line);
+ const matchRate=(line,implicitFirstRate=false)=>line.match(/(?:^|\s)(\d{1,2})(?:[,.]0{1,2})?\s*%/)||
+   (implicitFirstRate?line.match(/^\s*(0|10|12|15|25)(?:[,.]0{1,2})?\s+(?=-?\d)/):null);
+ const parseVatRow=(line,implicitFirstRate=false,baseFirst=false)=>{
+  const match=matchRate(line,implicitFirstRate);
+  if(!match)return null;
   const explicitRate=Number(match[1]),tail=line.slice(match.index+match[0].length);
-  let values=numbers(tail),corrected=false;
+  // OCR may place a quote immediately before the decimal mark. Only accept
+  // this correction if the whole row subsequently reconciles arithmetically.
+  const repaired=tail.replace(/(\d)["'”’]([,.])\s*(?=\d{2}(?:\D|$))/g,'$1$2');
+  let values=numbers(repaired),corrected=repaired!==tail;
+  if(baseFirst&&values.length===2){const before=numbers(line.slice(0,match.index));if(before.length===1)values=[before[0],...values];}
   if(values.length!==3){
    const tokens=[...tail.matchAll(/\b[\dOQIl|Bb]{5,7}\b/g)].map(m=>Number(m[0].replace(/[OQ]/g,'0').replace(/[Il|]/g,'1').replace(/[Bb]/g,'8'))/100);
    if(tokens.length!==3)return null;values=tokens;corrected=true;
@@ -30,11 +42,11 @@ export function parseReceiptText(text){
  const purchaseTables=[];
  for(let h=0;h<lines.length;h++){
  if(/spart|medlemsfordel|utbytte|andre rabatter/i.test(lines[h]))break;
- if(!/(?:mva|moms|muin[gs])/i.test(lines[h])||!/grunnlag/i.test(lines[h])||!/(?:sum|total|lotal|jotul)/i.test(lines[h]))continue;
+ if(!vatHeader(lines[h]))continue;
  const rows=[];
  for(const line of lines.slice(h+1,h+7)){
  if(/spart|medlems|utbytte|rabatt|^sum\b/i.test(line))break;
- const parsed=parseVatRow(line);if(parsed&&!rows.some(r=>r.rate===parsed.row.rate&&agrees(r.gross,parsed.row.gross)))rows.push(parsed.row);if(parsed?.rateCorrected)derivedVat=true;
+ const parsed=parseVatRow(line,percentageFirst(lines[h]),baseBeforeRate(lines[h]));if(parsed&&!rows.some(r=>r.rate===parsed.row.rate&&agrees(r.gross,parsed.row.gross)))rows.push(parsed.row);if(parsed?.rateCorrected)derivedVat=true;
  }
  const gross=Math.round(rows.reduce((s,r)=>s+r.gross,0)*100)/100;
  if(rows.length&&totalCandidates.some(v=>agrees(v,gross)))purchaseTables.push({rows,gross});
@@ -46,12 +58,13 @@ export function parseReceiptText(text){
  const sums=lines.filter(l=>/^sum\s/i.test(l)).map(numbers).filter(v=>v.length===3&&agrees(v[0]+v[1],v[2]));
  if(sums.length===1&&!conflictingTotals){const [net,vat,gross]=sums[0];if(d.gross===null||agrees(d.gross,gross)){d.net=net;d.vat=vat;d.gross=gross;}}
  // Only parse rate rows beneath an explicit VAT table heading.
- const header=lines.findIndex(l=>/(?:mva|moms|muin[gs])/i.test(l)&&/grunnlag/i.test(l)&&/(?:total|lotal|jotul)/i.test(l));
+ const loyaltyStart=lines.findIndex(l=>/spart|medlemsfordel|utbytte|andre rabatter/i.test(l));
+ const header=lines.findIndex((l,i)=>vatHeader(l)&&(loyaltyStart<0||i<loyaltyStart));
  if(header>=0){
  const rows=[];
  for(const line of lines.slice(header+1,header+9)){
- if(/^sum\b/i.test(line))break;
- const parsed=parseVatRow(line);if(parsed&&!rows.some(r=>r.rate===parsed.row.rate&&agrees(r.gross,parsed.row.gross)))rows.push(parsed.row);if(parsed?.rateCorrected)derivedVat=true;
+ if(/spart|medlems|utbytte|rabatt|^sum\b/i.test(line))break;
+ const parsed=parseVatRow(line,percentageFirst(lines[header]),baseBeforeRate(lines[header]));if(parsed&&!rows.some(r=>r.rate===parsed.row.rate&&agrees(r.gross,parsed.row.gross)))rows.push(parsed.row);if(parsed?.rateCorrected)derivedVat=true;
  }
  if(rows.length&&d.gross!==null&&agrees(rows.reduce((s,r)=>s+r.gross,0),d.gross)){
  d.vat_rates=rows;d.net=Math.round(rows.reduce((s,r)=>s+r.net,0)*100)/100;d.vat=Math.round(rows.reduce((s,r)=>s+r.vat,0)*100)/100;
@@ -59,13 +72,19 @@ export function parseReceiptText(text){
  }
  // Derive tax only when the receipt clearly shows one VAT rate and OCR loses row digits.
  if(d.gross!==null&&!d.vat_rates.length){
- const h=lines.findIndex(l=>/(?:mva|moms)/i.test(l)&&/grunnlag/i.test(l)&&/(?:total|lotal)/i.test(l));
+ const h=header;
  if(h>=0){
  const section=[];
- for(const line of lines.slice(h,h+8)){if(section.length&&/^(?:sum|kortdetaljer|dato)\b/i.test(line))break;section.push(line);}
+ for(const line of lines.slice(h,h+8)){if(section.length&&/^(?:sum|kortdetaljer|dato|spart|medlems|utbytte|rabatt)\b/i.test(line))break;section.push(line);}
  const rates=[...section.join(' ').matchAll(/\b(0|10|12|15|25)(?:[,.]0{1,2})?\s*%/g)].map(m=>Number(m[1]));
  const uniqueRates=[...new Set(rates)];
- if(uniqueRates.length===1){const rate=uniqueRates[0];d.net=Math.round(d.gross/(1+rate/100)*100)/100;d.vat=Math.round((d.gross-d.net)*100)/100;d.vat_rates=[{rate,net:d.net,vat:d.vat,gross:d.gross}];derivedVat=true;}
+ // Never hide a complete but contradictory or incomplete-total VAT table
+ // by inferring a new split from the gross and a single detected rate.
+ const completeRow=section.slice(1).some(line=>{
+  const match=matchRate(line,percentageFirst(lines[h]));if(!match)return false;
+  return numbers(line.slice(match.index+match[0].length)).length+(baseBeforeRate(lines[h])?numbers(line.slice(0,match.index)).length:0)>=3;
+ });
+ if(uniqueRates.length===1&&!completeRow){const rate=uniqueRates[0];d.net=Math.round(d.gross/(1+rate/100)*100)/100;d.vat=Math.round((d.gross-d.net)*100)/100;d.vat_rates=[{rate,net:d.net,vat:d.vat,gross:d.gross}];derivedVat=true;}
  }
  }
  // Some terminals print VAT before net, with a percentage marker in the row.
@@ -90,7 +109,7 @@ export function parseReceiptText(text){
  const monthNames={january:'01',february:'02',march:'03',april:'04',may:'05',june:'06',july:'07',august:'08',september:'09',october:'10',november:'11',december:'12',jan:'01',feb:'02',mar:'03',apr:'04',jun:'06',jul:'07',aug:'08',sep:'09',sept:'09',oct:'10',nov:'11',dec:'12'};
  for(const m of text.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\s+(20\d{2})\b/gi))dates.push(m[3]+'-'+monthNames[m[2].toLowerCase()]+'-'+m[1].padStart(2,'0'));
  const unique=[...new Set(dates.filter(date=>!isNaN(Date.parse(date))&&new Date(date).toISOString().slice(0,10)===date))];if(unique.length===1)d.purchase_date=unique[0];
- const org=text.match(/(?:org(?:anisasjons)?\.?\s*(?:nr|nummer|ni)\.?|moms\s*nr\.?)[^\d]{0,20}(?:NO)?\s*(\d{3})\s?(\d{3})\s?(\d{3})/i);if(org){
+ const org=text.match(/\b(?:org(?:anisasjons)?\.?\s*(?:nr|nummer|ni)\.?|[od]r[ga]\.?\s*nr\.?|org\s*:|moms\s*nr\.?)[^\d\r\n]{0,20}(?:NO)?[ \t]*(\d{3})[ \t]?(\d{3})[ \t]?(\d{3})(?!\d)/i);if(org){
  const value=org.slice(1).join(''),weights=[3,2,7,6,5,4,3,2],remainder=value.slice(0,8).split('').reduce((s,n,i)=>s+Number(n)*weights[i],0)%11,control=remainder===0?0:11-remainder;
  if(control===Number(value[8]))d.organization_number=value;
  }

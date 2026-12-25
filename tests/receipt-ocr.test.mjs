@@ -56,3 +56,19 @@ test('sparse total label can precede amount, but incomplete amounts stay blank',
  assert.equal(parseReceiptText('Total\nNOK 524,00').gross,524);assert.equal(parseReceiptText('Total\n524,0').gross,null);assert.equal(parseReceiptText('Contactless\nPIN OK').payment_method,'Kort');
 });
 
+test('an explicit VAT row that fails reconciliation must not be replaced by a guessed split',()=>{
+ for(const text of [
+ 'TOTAL NOK 125,00\nMVA Grunnlag MVA Totalt\n25% 100,00 24,00 125,00',
+ 'TOTAL NOK 125,00\nMVA Grunnlag MVA-% MVA Sum\n100,00 25% 24,00 125,00',
+ 'TOTAL NOK 200,00\nMVA Grunnlag MVA Totalt\n25% 100,00 25,00 125,00'
+ ]){const d=parseReceiptText(text);assert.equal(d.net,null);assert.equal(d.vat,null);assert.deepEqual(d.vat_rates,[]);}
+});
+test('a known gross alone cannot turn a loyalty table into purchase VAT',()=>{
+ const d=parseReceiptText('TOTAL NOK 125,00\nSpart 10,00\nUtbytte MVA-grunnlag MVA-% MVA Sum\n100,00 25% 25,00 125,00');
+ assert.deepEqual(d.vat_rates,[]);assert.equal(d.net,null);assert.equal(d.vat,null);
+});
+test('organization label confusion is tolerated only on the same line with a valid checksum',()=>{
+ assert.equal(parseReceiptText('ORG: 916759541').organization_number,'916759541');
+ assert.equal(parseReceiptText('ORG.NR 916759542').organization_number,null);
+ assert.equal(parseReceiptText('ORG.NR\nTLF 916759541').organization_number,null);
+});

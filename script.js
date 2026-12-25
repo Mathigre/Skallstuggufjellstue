@@ -6,7 +6,12 @@ const supabaseAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYm
 
 const supabaseClient = window.supabase.createClient(supabaseUrl, supabaseAnonKey);
 
-const publicApi=async body=>{const r=await fetch(supabaseUrl+'/functions/v1/booking-public',{method:'POST',headers:{apikey:supabaseAnonKey,Authorization:'Bearer '+supabaseAnonKey,'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw new Error(data.error||'Forespørselen feilet.');return data;};
+const publicApi=async body=>{
+ const r=await fetch(supabaseUrl+'/functions/v1/booking-public',{method:'POST',headers:{apikey:supabaseAnonKey,Authorization:'Bearer '+supabaseAnonKey,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const data=await r.json().catch(()=>null);
+ if(!r.ok||!data)throw new Error(typeof data?.error==='string'?data.error:'Tjenesten svarte ikke som forventet. Prøv igjen om litt.');
+ return data;
+};
 const messageBox=document.getElementById('messageBox');
 function focusBookingMessage(){
  messageBox.tabIndex=-1;
@@ -33,14 +38,52 @@ function checkMyBookings(){const result=document.getElementById('myBookingsResul
 
 let currentDate = new Date();
 let approvedBookings = [];
-
-async function loadCalendarBooking() {
-  try { const {dates}=await publicApi({action:'calendar'}); approvedBookings=dates; }
-  catch(error){showError('Kalenderen kunne ikke lastes. Prøv å laste siden på nytt.');return;}
-  drawCalendar();
+let calendarLoaded = false;
+let calendarRequest = 0;
+function overlapsApprovedDates(start,end,bookings){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||!/^\d{4}-\d{2}-\d{2}$/.test(end)||end<=start)return false;
+ return bookings.some(b=>b.start_date<end&&b.end_date>start);
 }
+function updateAvailabilityWarning(){
+ const warning=document.getElementById('bookingAvailability');
+ if(!warning)return;
+ const start=document.getElementById('start').value,end=document.getElementById('end').value;
+ if(!start||!end||end<=start){warning.textContent='';warning.hidden=true;return;}
+ warning.hidden=false;
+ if(!calendarLoaded){
+  warning.className='availability-note';
+  warning.textContent='Kalenderen har ikke bekreftet ledighet ennå. Ledigheten kontrolleres ved innsending.';
+ }else if(overlapsApprovedDates(start,end,approvedBookings)){
+  warning.className='availability-note availability-conflict';
+  warning.textContent='Valgt periode overlapper en godkjent booking i kalenderen. Velg andre datoer, eller oppdater kalenderen hvis den kan ha endret seg.';
+ }else{
+  warning.className='availability-note';
+  warning.textContent='Perioden ser ledig ut i kalenderen. En forespørsel reserverer ikke datoene; ledighet kontrolleres på nytt ved innsending.';
+ }
+}
+async function loadCalendarBooking() {
+  const request=++calendarRequest;
+  const status=document.getElementById('calendarStatus');
+  calendarLoaded=false;updateAvailabilityWarning();
+  if(status)status.textContent='Oppdaterer kalender …';
+  try {
+   const {dates}=await publicApi({action:'calendar'});
+   if(request!==calendarRequest)return;
+   if(!Array.isArray(dates)||!dates.every(d=>typeof d.start_date==='string'&&typeof d.end_date==='string'))throw new Error('Ugyldig kalenderrespons.');
+   approvedBookings=dates;calendarLoaded=true;drawCalendar();
+   if(status)status.textContent='Kalenderen er oppdatert.';
+  }catch(error){
+   if(request!==calendarRequest)return;
+   approvedBookings=[];drawCalendar();
+   if(status)status.textContent='Kalenderen kunne ikke lastes. Oppdater kalenderen og prøv igjen.';
+  }finally{if(request===calendarRequest)updateAvailabilityWarning();}
+}
+for(const id of ['start','end'])document.getElementById(id).addEventListener('input',updateAvailabilityWarning);
+document.getElementById('bookingForm').addEventListener('reset',()=>setTimeout(updateAvailabilityWarning,0));
+document.getElementById('refreshCalendar')?.addEventListener('click',loadCalendarBooking);
 
 function changeMonth(dir) {
+  currentDate.setDate(1); // Avoid skipping February (and other short months) from e.g. January 31.
   currentDate.setMonth(currentDate.getMonth() + dir);
   drawCalendar();
 }
@@ -80,10 +123,13 @@ function drawCalendar() {
       else if (dateStr > bs && dateStr < be) isFullyBooked = true;
     });
 
-    if (isFullyBooked) div.classList.add("booked");
-    else if (isStart && isEnd) div.classList.add("booked");
-    else if (isStart) div.classList.add("half-start");
-    else if (isEnd) div.classList.add("half-end");
+    let label=calendarLoaded?'Ingen godkjent booking':'Kalender ikke tilgjengelig';
+    if (isFullyBooked || (isStart && isEnd)) {div.classList.add("booked");label='Opptatt';}
+    else if (isStart) {div.classList.add("half-start");label='Ankomst for en booking';}
+    else if (isEnd) {div.classList.add("half-end");label='Avreise for en booking';}
+    div.setAttribute('role','img');
+    div.setAttribute('aria-label',new Date(year,month,i).toLocaleDateString('nb-NO',{day:'numeric',month:'long',year:'numeric'})+': '+label);
+    div.title=label;
 
     calendar.appendChild(div);
   }

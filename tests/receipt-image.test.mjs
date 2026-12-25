@@ -1,8 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {imageScale,enhancePixels,adaptiveThreshold,skewAngle} from '../admin/receipt-image.mjs';
 test('small receipts enlarged and large images bounded',()=>{
- assert.equal(imageScale(243,803),6);
- for(const [w,h] of [[4000,12000],[100,40000],[2000,1000]]){const s=imageScale(w,h);assert.ok(w*s<=2600.01);assert.ok(w*h*s*s<=12000001);}
+ // Current local OCR caps scaling to 3.5x/6 MP to avoid browser memory pressure.
+ assert.equal(imageScale(243,803),3.5);
+ for(const [w,h] of [[4000,12000],[100,40000],[2000,1000]]){const s=imageScale(w,h);assert.ok(w*s<=Math.max(w,1800)+.01);assert.ok(w*h*s*s<=6000001);assert.ok(s<=3.5);}
 });
 test('local threshold separates ink on a shaded paper background',()=>{
  const w=100,h=60,pixels=new Uint8ClampedArray(w*h*4);

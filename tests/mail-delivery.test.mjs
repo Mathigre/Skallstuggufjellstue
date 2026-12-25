@@ -37,7 +37,7 @@ test('contact acknowledgement uses customer address and does not complete an own
  await withFixture(async calls=>{await processJobs();const sent=calls.find(c=>c.url==='https://api.resend.com/emails');assert.deepEqual(sent.body.to,['real-customer@example.test']);assert.match(sent.body.subject,/Takk for henvendelsen/);assert.match(sent.body.text,/Vi har mottatt meldingen din og svarer så snart vi kan/);assert.ok(!calls.some(c=>c.body?.delivery_state));assert.ok(sent.body.headers['X-Skallstuggu-Outbox']);},{kind:'acknowledgement'});
 });
 
-test('owner notification still goes to test owner inbox',async()=>{await withFixture(async calls=>{await processJobs();assert.deepEqual(calls.find(c=>c.url==='https://api.resend.com/emails').body.to,['minsten.mg@gmail.com']);},{kind:'owner_email'});});
+test('owner notification goes to configured Skallstuggu inbox',async()=>{await withFixture(async calls=>{await processJobs();assert.deepEqual(calls.find(c=>c.url==='https://api.resend.com/emails').body.to,['skallstuggupost@gmail.com']);},{kind:'owner_email'});});
 
 test('acknowledgement includes booking branding and escaped customer content',async()=>{
  const {acknowledgementHtml}=await import('../supabase/functions/mail-center/email-template.ts');

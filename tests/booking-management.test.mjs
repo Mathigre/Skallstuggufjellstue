@@ -29,6 +29,7 @@ function frontend({ rows = [structuredClone(original)], failUpdate = false, fail
   const context = vm.createContext({
     supabaseClient: client, supabaseUrl: 'https://example.test', supabaseAnonKey: 'test-token',
     allBookings: structuredClone(rows), approvedBookings: rows.filter(row => row.status === 'approved'), selectedBooking: original,
+    window: { adminHeaders: async () => ({ Authorization: 'Bearer test-admin', 'Content-Type': 'application/json' }) },
     formatDate: value => value, confirm: () => true, alert: value => alerts.push(value),
     loadCalendar: () => events.push('calendar'), loadData: async () => events.push('reload'),
     fetch: async () => { mails++; events.push('mail'); return { ok: !failMail, json: async () => failMail ? { error: 'Mail unavailable' } : { success: true } }; }
@@ -103,10 +104,21 @@ function backend(options = {}) {
   const calls = [];
   let failSave = options.failSave;
   const handler = createHandler({
-    env: key => ({ SUPABASE_URL: 'https://db.example', SUPABASE_ANON_KEY: 'anon', RESEND_API_KEY: 'test-secret' }[key]),
+    env: key => ({ SUPABASE_URL: 'https://db.example', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service', RESEND_API_KEY: 'test-secret' }[key]),
     now: () => new Date('2026-09-17T10:01:00.000Z'),
     request: async (url, init) => {
       calls.push({ url, ...init });
+      if (url === 'https://db.example/auth/v1/user') {
+        assert.equal(init.headers.Authorization, 'Bearer caller-token');
+        return Response.json(options.nonAdmin ? {id:'anon-user',is_anonymous:true} : {id:'admin-1',is_anonymous:false});
+      }
+      if (url.includes('/rest/v1/admin_users?')) {
+        assert.equal(init.headers.Authorization, 'Bearer service');
+        assert.match(url, /user_id=eq\.admin-1/);
+        return Response.json(options.nonMember ? [] : [{user_id:'admin-1'}]);
+      }
+      assert.ok(url.includes('/rest/v1/bookings?') || url === 'https://api.resend.com/emails', 'unexpected request '+url);
+      if (url.includes('/rest/v1/bookings?')) assert.equal(init.headers.Authorization, 'Bearer caller-token');
       if (url === 'https://api.resend.com/emails') return Response.json(options.failMail ? { error: 'failed' } : { id: 'mail-123' }, { status: options.failMail ? 500 : 200 });
       if (init.method === 'PATCH') {
         const patch = JSON.parse(init.body);
@@ -130,7 +142,7 @@ test('cancellation mail uses database recipient, escapes text and retains caller
   assert.deepEqual(payload.to, ['guest@example.com']);
   assert.match(payload.html, /&lt;img/);
   assert.doesNotMatch(payload.html, /<img src=x/);
-  assert.equal(b.calls[0].headers.Authorization, 'Bearer caller-token');
+  assert.ok(b.calls.some(c => c.url.includes('/rest/v1/bookings?') && c.headers.Authorization === 'Bearer caller-token'));
   assert.ok(b.row().cancellation_email_sent_at);
 });
 
@@ -167,5 +179,10 @@ test('missing auth, malformed ID and wrong methods send nothing', async () => {
   assert.equal((await b.handler(new Request('https://example.test', { method: 'POST' }))).status, 401);
   assert.equal((await b.send({ bookingId: '1&select=*' })).status, 400);
   assert.equal((await b.handler(new Request('https://example.test'))).status, 405);
-  assert.equal(b.calls.length, 0);
+  assert.equal(b.calls.filter(c => c.url.includes('/rest/v1/bookings?') || c.url.includes('api.resend.com')).length, 0);
+  for(const options of [{nonAdmin:true},{nonMember:true}]) {
+    const unauth=backend(options);
+    assert.notEqual((await unauth.send()).status,200);
+    assert.ok(!unauth.calls.some(c=>c.url.includes('/rest/v1/bookings?') || c.url.includes('api.resend.com')));
+  }
 });

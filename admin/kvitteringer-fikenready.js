@@ -1,5 +1,5 @@
 import {parseReceiptText} from './receipt-ocr-fast.mjs';
-import {loadOCR,prepareOCR,recognizeReceipt} from './receipt-ocr-engine.mjs?v=20261018-speed1';
+import {loadOCR,prepareOCR,recognizeReceipt} from './receipt-ocr-engine.mjs?v=qa20261225';
 import {emptyData,normalizeData,validateData,textFields,moneyFields} from './receipt-data.mjs';
 const $=id=>document.getElementById(id),endpoint='https://rbphgvnwmzjeuvyrasvy.supabase.co/functions/v1/receipt-analyze';
 const fikenEndpoint='https://rbphgvnwmzjeuvyrasvy.supabase.co/functions/v1/fiken-receipt';

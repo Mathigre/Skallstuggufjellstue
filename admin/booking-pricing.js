@@ -1,4 +1,4 @@
-import { calculateQuote, formatMoney } from '../pricing.mjs?v=rooms1';
+import { calculateQuote, formatMoney } from '../pricing.mjs?v=qa20261225';
 import {ensureFikenAccess,getAccessCode,clearAccessCode} from './test-access.mjs?v=security1';
 window.ensureFikenAccess=ensureFikenAccess;
 const busy=new Set();
@@ -23,7 +23,7 @@ window.appendBookingPricing = function(card, booking) {
   const section=document.createElement('div'); section.className='payment-box';
   try {
     const quote=calculateQuote({start:booking.start_date,end:booking.end_date,linen:booking.linen_count,towels:booking.towel_count,cleaning:booking.full_cleaning,basementRooms:booking.basement_rooms??false,garageRooms:booking.garage_rooms??false,settings:booking.pricing_snapshot||null});
-    const title=document.createElement('strong'); title.textContent=`Avtalt totalpris: ${formatMoney(quote.total)} inkl. 25 % mva`; section.appendChild(title);
+    const title=document.createElement('strong'); title.textContent=`Avtalt totalpris: ${formatMoney(quote.total)} inkl. mva`; section.appendChild(title);
     for(const line of quote.lines){const p=document.createElement('p');p.textContent=`${line.label}: ${line.quantity} × ${formatMoney(line.unitPrice)}`;section.appendChild(p);}
     const note=document.createElement('p');note.textContent=`Faktura-e-post: ${booking.email||'Mangler'}. Utkast i ApiSkallstuggu sendes ikke automatisk.`;section.appendChild(note);
     if(booking.status==='approved'||booking.cancelled_at){

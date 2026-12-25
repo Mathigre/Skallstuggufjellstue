@@ -29,6 +29,11 @@
       border: 1px solid #f5c6cb;
     }
 
+    .availability-note {
+      color:#3c2f2f;background:#f9f5eb;border-left:4px solid #8B4A2B;
+      padding:10px 14px;border-radius:6px;font-size:15px;
+    }
+    .availability-conflict {color:#721c24;background:#f8d7da;border-color:#b95b5b;}
     #customerMessage {
       width: 100%;
       height: 100px;
@@ -194,6 +199,9 @@
   </div>
   
   <div class="calendar-grid" id="calendar"></div>
+  <p style="font-size:14px;color:#555;">Kalenderen viser opptatte datoer og ankomst/avreise for godkjente bookinger.</p>
+  <button type="button" id="refreshCalendar">Oppdater kalender</button>
+  <p id="calendarStatus" role="status" aria-live="polite"></p>
 
   <div class="info-box">
     <strong>Husk å sjekke i kalenderen om datoene du ønsker er ledige</strong><br>
@@ -209,10 +217,11 @@
     <label for="phone">Telefonnummer</label><input type="tel" id="phone" name="phone" autocomplete="tel" placeholder="Telefonnummer" required><br><br>
     
     <label for="start">Fra dato:</label>
-    <input type="date" id="start" required><br><br>
+    <input type="date" id="start" aria-describedby="bookingAvailability" required><br><br>
     
     <label for="end">Til dato:</label>
-    <input type="date" id="end" required><br><br>
+    <input type="date" id="end" aria-describedby="bookingAvailability" required><br><br>
+    <p id="bookingAvailability" class="availability-note" role="status" aria-live="polite" aria-atomic="true" hidden></p>
     
     <label for="customerMessage">Eventuell melding eller kommentar til oss (valgfritt):</label>
     <textarea id="customerMessage" rows="4" maxlength="300"
@@ -223,8 +232,8 @@
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script type="module" src="booking-extras.js?v=rooms1"></script>
-<script src="script.js?v=rooms1"></script>
+<script type="module" src="booking-extras.js?v=qa20261225"></script>
+<script src="script.js?v=availability2"></script>
 <!-- FOOTER -->
 <footer style="background: #f8f1e3; padding: 60px 20px 30px; margin-top: 100px; border-top: 3px solid #8B4A2B;">
   <div style="max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 40px;">

@@ -69,7 +69,7 @@
     try {
       const {data:prices,error:priceError}=await supabaseClient.from('booking_price_settings').select('revision,settings').eq('id',1).single();
       if(priceError||!prices)throw new Error('Kunne ikke hente priser. Prøv igjen.');
-      const {calculateQuote,formatMoney}=await import('../pricing.mjs?v=season1');
+      const {calculateQuote,formatMoney}=await import('../pricing.mjs?v=qa20261225');
       total=formatMoney(calculateQuote({start,end,settings:prices.settings}).total);pricingRevision=prices.revision;
       if(!window.ensureFikenAccess||!window.exportBookingToFiken)throw new Error('Fiken-integrasjonen er ikke lastet. Last siden på nytt.');
       if(!await window.ensureFikenAccess())return;

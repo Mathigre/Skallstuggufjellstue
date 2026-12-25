@@ -1,4 +1,4 @@
-import {validateSettings,calculateQuote,formatMoney} from '../pricing.mjs?v=rooms1';
+import {validateSettings,calculateQuote,formatMoney} from '../pricing.mjs?v=qa20261225';
 import {ensureFikenAccess,getAccessCode,clearAccessCode} from './test-access.mjs?v=security1';
 import {supabaseUrl,supabaseAnonKey} from './public-connection.mjs';
 const form=document.getElementById('pricesForm'),status=document.getElementById('status'),save=document.getElementById('save'),seasons=document.getElementById('seasons');
