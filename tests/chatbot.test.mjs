@@ -119,3 +119,26 @@ test('private contact and access-code questions use deterministic safe answers',
     assert.equal(modelCalls,0);
   }
 });
+
+test('malformed calendar data never leads to an invented available period', async () => {
+ const original=globalThis.fetch;
+ try {
+  for(const payload of [{},{dates:null},{dates:[null]},{dates:[{start_date:'2027-02-30',end_date:'2027-03-02'}]},{dates:[{start_date:'2027-01-05',end_date:'2027-01-04'}]}]){
+   globalThis.fetch=async()=>Response.json(payload);
+   for(const question of ['Er det ledig 2097-01-05?','Er uke 4 i 2097 ledig?']){
+    const response=await call([{role:'user',content:question}]);
+    const {answer}=await response.json();
+    assert.match(answer,/Jeg får ikke kontrollert kalenderen/);
+    assert.doesNotMatch(answer,/Ledige netter|Ledige overnattingsnetter/);
+   }
+  }
+ } finally {globalThis.fetch=original;}
+});
+
+test('trusted knowledge beyond the first twelve pages is searchable', async()=>{
+ let context;
+ const pages=Array.from({length:13},(_,i)=>({title:'side '+i,path:'/side'+i,text:i===12?'Fjellvann og utsiktspunkt':'generell informasjon'}));
+ const response=await call([{role:'user',content:'Fortell om utsiktspunkt.'}],{ASSETS:{fetch:async()=>Response.json(pages)},AI:{run:async(_,payload)=>{context=payload.messages[0].content;return {response:'Se informasjon om turmuligheter.'}}}});
+ assert.equal(response.status,200);
+ assert.match(context,/Fjellvann og utsiktspunkt/);
+});
