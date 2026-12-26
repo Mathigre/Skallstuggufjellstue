@@ -25,7 +25,8 @@ if (form) {
   const section = document.createElement('fieldset');
   section.className = 'booking-extras';
   section.innerHTML = `<legend>Opphold og tillegg</legend>
-    <p id="nightlyPriceInfo">Henter priser …</p>
+    <p id="nightlyPriceInfo" role="status">Henter priser …</p>
+    <button id="retryBookingPrices" type="button" hidden>Prøv å hente priser på nytt</button>
     <div class="booking-extras-grid">
       <label for="linenCount">Sengeklær – 300 kr per sett<input id="linenCount" type="number" min="0" max="1000" step="1" value="0" inputmode="numeric" required></label>
       <label for="towelCount">Håndklær – 150 kr per håndkle<input id="towelCount" type="number" min="0" max="1000" step="1" value="0" inputmode="numeric" required></label>
@@ -38,9 +39,11 @@ if (form) {
   form.querySelector('button[type="submit"]').before(section);
 
   let published;
+  const retryButton=document.getElementById('retryBookingPrices');
+  const submitButton=form.querySelector('button[type="submit"]');
   window.getBookingQuote = () => {
     validateNewBookingDate();
-    if(!published)throw new Error('Prisene er ikke lastet. Vent litt eller last siden på nytt.');
+    if(!published)throw new Error('Prisene er ikke bekreftet. Vent litt, eller bruk knappen for å hente priser på nytt.');
     return {...calculateQuote({
     start: document.getElementById('start').value,
     end: document.getElementById('end').value,
@@ -73,14 +76,28 @@ if (form) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
   form.addEventListener('reset', () => setTimeout(render, 0));
   render();
-  try {
-    const {data,error}=await supabaseClient.from('booking_price_settings').select('revision,settings').eq('id',1).single();
-    if(error||!data)throw new Error('Kunne ikke hente priser. Last siden på nytt.');
-    data.settings=validateSettings(data.settings);published=data;
-    document.getElementById('basementRoomPrice').textContent=formatMoney(data.settings.extraRooms.basement);
-    document.getElementById('garageRoomPrice').textContent=formatMoney(data.settings.extraRooms.garage);
-    document.getElementById('basementRooms').disabled=false;document.getElementById('garageRooms').disabled=false;
-    document.getElementById('nightlyPriceInfo').textContent=`Grunnpris: ${formatMoney(data.settings.weekday)} søndag–torsdag og ${formatMoney(data.settings.weekend)} fredag–lørdag per natt. Sesongpriser kan gjelde. Prisene er inkl. mva. Totalen under gjelder datoene du har valgt.`;
+  let loadingPrices=false;
+  async function loadPrices(){
+    if(loadingPrices)return;
+    loadingPrices=true;published=null;
+    retryButton.hidden=true;submitButton.disabled=true;
+    document.getElementById('nightlyPriceInfo').textContent='Henter priser …';
+    for(const id of ['basementRooms','garageRooms'])document.getElementById(id).disabled=true;
     render();
-  } catch(error){document.getElementById('nightlyPriceInfo').textContent=error.message;}
+    try {
+      const {data,error}=await supabaseClient.from('booking_price_settings').select('revision,settings').eq('id',1).abortSignal(AbortSignal.timeout(12000)).single();
+      if(error||!data||!Number.isInteger(data.revision))throw new Error('Kunne ikke hente gjeldende priser.');
+      data.settings=validateSettings(data.settings);published=data;
+      document.getElementById('basementRoomPrice').textContent=formatMoney(data.settings.extraRooms.basement);
+      document.getElementById('garageRoomPrice').textContent=formatMoney(data.settings.extraRooms.garage);
+      document.getElementById('basementRooms').disabled=false;document.getElementById('garageRooms').disabled=false;
+      document.getElementById('nightlyPriceInfo').textContent=`Grunnpris: ${formatMoney(data.settings.weekday)} søndag–torsdag og ${formatMoney(data.settings.weekend)} fredag–lørdag per natt. Sesongpriser kan gjelde. Prisene er inkl. mva. Totalen under gjelder datoene du har valgt.`;
+      submitButton.disabled=false;
+    } catch {
+      document.getElementById('nightlyPriceInfo').textContent='Gjeldende priser kunne ikke hentes. Prøv igjen, eller kontakt Skallstuggu.';
+      retryButton.hidden=false;
+    }finally{loadingPrices=false;render();}
+  }
+  retryButton.addEventListener('click',loadPrices);
+  await loadPrices();
 }
