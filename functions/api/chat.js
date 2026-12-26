@@ -74,7 +74,13 @@ function weekMonday(year, week) { if (!Number.isInteger(week) || week < 1 || wee
 const iso=date=>date.toISOString().slice(0,10);
 const weekdayName=date=>new Intl.DateTimeFormat('nb-NO',{weekday:'long',timeZone:'Europe/Oslo'}).format(date);
 const fullDate=date=>new Intl.DateTimeFormat('nb-NO',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Oslo'}).format(date);
-async function supabaseJson(path,body) { const response=await fetch(SUPABASE_URL+path,{method:body?'POST':'GET',headers:{apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+SUPABASE_ANON_KEY,...(body?{'Content-Type':'application/json',Origin:'https://skallstuggu-test.no'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(body ? 15000 : 6000)}); if(!response.ok)throw new Error('Public booking data unavailable'); return response.json(); }
+// An invalid or incomplete calendar response is not evidence of availability.
+function validatedCalendar(calendar) {
+  const validDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
+  if(!Array.isArray(calendar?.dates)||!calendar.dates.every(item=>item&&validDate(item.start_date)&&validDate(item.end_date)&&item.start_date<=item.end_date))throw new Error('Invalid calendar data');
+  return calendar.dates;
+}
+async function supabaseJson(path,body) { const response=await fetch(SUPABASE_URL+path,{signal:AbortSignal.timeout(7000),method:body?'POST':'GET',headers:{apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+SUPABASE_ANON_KEY,...(body?{'Content-Type':'application/json',Origin:'https://skallstuggu-test.no'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(body ? 15000 : 6000)}); if(!response.ok)throw new Error('Public booking data unavailable'); return response.json(); }
 
 export async function extraRentalReply(question) {
   if(!/kjeller|garasje|ekstra\s*(?:areal|rom|soverom|plass)|flere\s*(?:rom|soverom)|tilleggsrom/iu.test(question))return null;
@@ -102,7 +108,7 @@ async function loadSiteKnowledge(request, env) {
     const response = await withTimeout(env.ASSETS.fetch(new URL('/chatbot-knowledge.json', request.url)), 3000);
     if (!response.ok) return [];
     const pages = await response.json();
-    return Array.isArray(pages) ? pages.slice(0, 12).filter(page => page &&
+    return Array.isArray(pages) ? pages.slice(0, 64).filter(page => page &&
       typeof page.title === 'string' && typeof page.path === 'string' && typeof page.text === 'string' &&
       page.title.length <= 200 && page.path.startsWith('/') && page.path.length <= 300 && page.text.length <= 12000) : [];
   } catch { return []; }
@@ -232,7 +238,7 @@ export async function onRequestPost({ request, env }) {
     const todayForCheck=new Date();todayForCheck.setUTCHours(0,0,0,0);if(start<todayForCheck)return json({answer:'Uke '+week+' i '+year+' er passert. Oppgi en framtidig uke for pris eller ledighet.'});
     const nights=Array.from({length:7},(_,i)=>new Date(start.getTime()+i*86400000)); const end=new Date(start.getTime()+7*86400000);
     const parts=['Uke '+week+' i '+year+' er '+fullDate(start)+' til '+fullDate(new Date(end.getTime()-86400000))+'.'];
-    if(asksAvailability){try{const calendar=await supabaseJson('/functions/v1/booking-public',{action:'calendar'});const bookings=Array.isArray(calendar.dates)?calendar.dates:[];const occupied=nights.filter(date=>bookings.some(item=>iso(date)>=item.start_date&&iso(date)<item.end_date));const available=nights.filter(date=>!occupied.includes(date));parts.push(available.length?'Ledige overnattingsnetter: '+available.map(fullDate).join(', ')+'.':'Uken er fullbooket ifølge kalenderen akkurat nå.');if(occupied.length)parts.push('Opptatte netter: '+occupied.map(fullDate).join(', ')+'.');parts.push('Dette er en kontroll av kalenderen nå, ikke en bekreftet reservasjon.');}catch{parts.push('Jeg får ikke kontrollert kalenderen akkurat nå. Sjekk bookingsiden for oppdatert ledighet.');}}
+    if(asksAvailability){try{const calendar=await supabaseJson('/functions/v1/booking-public',{action:'calendar'});const bookings=validatedCalendar(calendar);const occupied=nights.filter(date=>bookings.some(item=>iso(date)>=item.start_date&&iso(date)<item.end_date));const available=nights.filter(date=>!occupied.includes(date));parts.push(available.length?'Ledige overnattingsnetter: '+available.map(fullDate).join(', ')+'.':'Uken er fullbooket ifølge kalenderen akkurat nå.');if(occupied.length)parts.push('Opptatte netter: '+occupied.map(fullDate).join(', ')+'.');parts.push('Dette er en kontroll av kalenderen nå, ikke en bekreftet reservasjon.');}catch{parts.push('Jeg får ikke kontrollert kalenderen akkurat nå. Sjekk bookingsiden for oppdatert ledighet.');}}
     if(asksPrice){try{const rows=await supabaseJson('/rest/v1/booking_price_settings?select=revision,settings&id=eq.1');if(!Array.isArray(rows)||!rows[0]||!rows[0].settings)throw new Error('No settings');const settings=validateSettings(rows[0].settings);
       if(/hele uka|hele uken|7 netter|en uke|ei uke|ukespris/i.test(userText)){const quote=calculateQuote({start:iso(start),end:iso(end),settings});parts.push('Pris for 7 netter: '+formatMoney(quote.total)+' inkludert mva.');}
       else{const prices=nights.map(date=>({day:weekdayName(date),total:calculateQuote({start:iso(date),end:iso(new Date(date.getTime()+86400000)),settings}).total}));const grouped=[];for(const entry of prices){const prior=grouped.at(-1);if(prior&&prior.total===entry.total)prior.days.push(entry.day);else grouped.push({total:entry.total,days:[entry.day]});}parts.push('Pris for én natt i denne uken: '+grouped.map(group=>group.days.join('/')+': '+formatMoney(group.total)).join('; ')+' per natt, inkludert mva. Sengeklær, håndklær og vask kommer eventuelt i tillegg.');}
@@ -249,7 +255,7 @@ export async function onRequestPost({ request, env }) {
     if(count<1||count>31)return json({answer:'Skriv en gyldig periode på mellom én og 31 netter.'});
     const nights=Array.from({length:count},(_,i)=>new Date(start.getTime()+i*86400000));
     const parts=['Perioden er '+fullDate(start)+' til '+fullDate(end)+'.'];
-    if(asksAvailability){try{const calendar=await supabaseJson('/functions/v1/booking-public',{action:'calendar'});const bookings=Array.isArray(calendar.dates)?calendar.dates:[];const occupied=nights.filter(date=>bookings.some(item=>iso(date)>=item.start_date&&iso(date)<item.end_date));const available=nights.filter(date=>!occupied.includes(date));parts.push(available.length?'Ledige netter: '+available.map(fullDate).join(', ')+'.':'Perioden er fullbooket ifølge kalenderen akkurat nå.');if(occupied.length)parts.push('Opptatte netter: '+occupied.map(fullDate).join(', ')+'.');parts.push('Dette er en kontroll av kalenderen nå, ikke en bekreftet reservasjon.');}catch{parts.push('Jeg får ikke kontrollert kalenderen akkurat nå. Sjekk bookingsiden for oppdatert ledighet.');}}
+    if(asksAvailability){try{const calendar=await supabaseJson('/functions/v1/booking-public',{action:'calendar'});const bookings=validatedCalendar(calendar);const occupied=nights.filter(date=>bookings.some(item=>iso(date)>=item.start_date&&iso(date)<item.end_date));const available=nights.filter(date=>!occupied.includes(date));parts.push(available.length?'Ledige netter: '+available.map(fullDate).join(', ')+'.':'Perioden er fullbooket ifølge kalenderen akkurat nå.');if(occupied.length)parts.push('Opptatte netter: '+occupied.map(fullDate).join(', ')+'.');parts.push('Dette er en kontroll av kalenderen nå, ikke en bekreftet reservasjon.');}catch{parts.push('Jeg får ikke kontrollert kalenderen akkurat nå. Sjekk bookingsiden for oppdatert ledighet.');}}
     if(asksPrice){try{const rows=await supabaseJson('/rest/v1/booking_price_settings?select=revision,settings&id=eq.1');if(!Array.isArray(rows)||!rows[0]||!rows[0].settings)throw new Error('No settings');const settings=validateSettings(rows[0].settings);const quote=calculateQuote({start:iso(start),end:iso(end),settings});parts.push('Pris for '+count+' natt'+(count===1?'':'er')+': '+formatMoney(quote.total)+' inkludert mva.');}catch{parts.push('Jeg får ikke hentet de gjeldende prisene fra admin nå. Se prisberegningen på bookingsiden.');}}
     return json({answer:parts.join(' ')});
   }
