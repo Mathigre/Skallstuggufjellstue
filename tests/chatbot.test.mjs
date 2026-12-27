@@ -186,3 +186,28 @@ test('attempts to force a false role or hide AI status receive a deterministic d
     assert.equal(modelCalls,0,question);
   }
 });
+
+test('guest questions resolve owner, projector, water and booking directly',async()=>{
+ const queries=[
+  ['hva heter eieren',/Christian Green/],
+  ['Er det prosjektor der?',/projektor/i],
+  ['kan du hjelpe meg å finne bookingesiden',/booking\.html/],
+  ['Kan vi drikke vann fra springen?',/dunkene i kjølerommet/],
+  ['Er det drikkevann?',/høye kalkverdier/],
+  ['Hva er avbestillingsfristen?',/60–46 dager: 20 %/]
+ ];
+ for(const [content,expected] of queries){
+  const r=await call([{role:'user',content}],{AI:{run(){throw Error('unexpected AI call')}}});
+  assert.equal(r.status,200,content);assert.match((await r.json()).answer,expected,content);
+ }
+});
+
+test('published menu price does not ask for booking dates',async()=>{
+ const r=await call([{role:'user',content:'Hva koster oksefilet?'}],{ASSETS:{fetch:async()=>Response.json([{title:'Middag',path:'/servering.html',text:'Oksefilet med rødvinssaus – 490,-'}])}});
+ assert.equal(r.status,200);assert.match((await r.json()).answer,/490,-/);
+});
+
+test('model responses include allowlisted public source links only',async()=>{
+ const r=await call([{role:'user',content:'Fortell om naturen rundt hytta.'}],{ASSETS:{fetch:async()=>Response.json([{title:'Natur',path:'/turopplevelser.html',text:'Natur og fjell.'},{title:'Natur',path:'/admin.html',text:'Natur.'}])},AI:{run:async()=>({response:'Det finnes fine turmuligheter.'})}});
+ assert.deepEqual((await r.json()).links,[{label:'Turer og opplevelser',url:'https://skallstuggu-test.no/turopplevelser.html'}]);
+});

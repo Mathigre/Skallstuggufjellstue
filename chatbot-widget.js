@@ -34,6 +34,8 @@
       .messages { flex:1; overflow:auto; padding:14px; display:flex; flex-direction:column; gap:10px; }
       .bubble { max-width:88%; white-space:pre-wrap; overflow-wrap:anywhere; padding:10px 12px; border-radius:13px; }
       .bot { align-self:flex-start; background:#f2ebe4; }
+      .bot a { color:#6d3519; font-weight:600; text-decoration:underline; text-underline-offset:3px; }
+      .sources { margin-top:8px; display:flex; flex-direction:column; gap:5px; font-size:13px; }
       .user { align-self:flex-end; background:#8b4a2b; color:white; }
       form { display:flex; gap:8px; padding:12px; border-top:1px solid #e8ded5; }
       input { min-width:0; flex:1; border:1px solid #cdbdaf; border-radius:9px; padding:11px; font:inherit; }
@@ -74,10 +76,48 @@
     if (open) input.focus();
     else launcher.focus();
   }
-  function addMessage(role, text) {
+  const PAGE_LABELS = {
+    "/":"Forsiden","/index.html":"Forsiden","/booking.html":"Se ledige datoer og booking",
+    "/lokaler.html":"Lokaler og priser","/servering.html":"Meny og servering","/firmasamlinger.html":"Kurs og firmasamlinger",
+    "/om.html":"Om Skallstuggu","/turopplevelser.html":"Turer og opplevelser","/kontakt.html":"Kontakt og kart",
+    "/dokumenter/Leiebetingelser_Skallstuggu.pdf":"Leiebetingelser (PDF)","/dokumenter/Personvern_Skallstuggu.pdf":"Personvern (PDF)"
+  };
+  function safeLink(raw) {
+    try {
+      const url=new URL(raw);
+      if (url.protocol!=="https:" || url.username || url.password || url.port || url.search || url.hash) return null;
+      if (["skallstuggu-test.no","skallstuggu.no","www.skallstuggu.no"].includes(url.hostname) && PAGE_LABELS[url.pathname])
+        return {url:url.href,label:PAGE_LABELS[url.pathname],key:url.pathname};
+      if(url.hostname==="www.facebook.com" && /^\/Skallstuggu\/?$/i.test(url.pathname))
+        return {url:url.href,label:"Skallstuggu på Facebook",key:"facebook"};
+    }catch{}
+    return null;
+  }
+  function addMessage(role, text, links=[]) {
     const bubble = document.createElement("div");
     bubble.className = "bubble " + (role === "user" ? "user" : "bot");
-    bubble.textContent = role === "user" ? text : "AI-assistent: " + text;
+    const plain=role==="user"?text:"AI-assistent: "+text;
+    const pattern=/\[[^\]\n]+\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>()\]]+)/gi;
+    const seen=new Set();
+    const appendText=t=>{if(t){const span=document.createElement("span");span.textContent=t;bubble.append(span);}};
+    const appendLink=(link,target=bubble)=>{const anchor=document.createElement("a");anchor.href=link.url;anchor.textContent=link.label;anchor.target="_blank";anchor.rel="noopener noreferrer";target.append(anchor);seen.add(link.key);};
+    if(role==="user"||!pattern.test(plain))bubble.textContent=plain;
+    else{
+      pattern.lastIndex=0;let offset=0;
+      for(const match of plain.matchAll(pattern)){
+        appendText(plain.slice(offset,match.index));
+        const raw=match[1]||match[2],clean=raw.replace(/[.,;!?]+$/,"");
+        const link=safeLink(clean);
+        if(link)appendLink(link);else appendText("Lenke ikke tilgjengelig");
+        appendText(raw.slice(clean.length));offset=match.index+match[0].length;
+      }
+      appendText(plain.slice(offset));
+    }
+    if(role!=="user"&&Array.isArray(links)){
+      const box=document.createElement("div");box.className="sources";
+      for(const item of links.slice(0,3)){const link=safeLink(item?.url);if(link&&!seen.has(link.key))appendLink(link,box);}
+      if(box.children.length) {const label=document.createElement("span");label.textContent="Relevante nettsider:";bubble.append(label);bubble.append(box);}
+    }
     messagesEl.append(bubble);
     messagesEl.scrollTop = messagesEl.scrollHeight;
     return bubble;
@@ -109,7 +149,7 @@
         throw new Error(message);
       }
       conversation.push({ role: "assistant", content: data.answer });
-      addMessage("assistant", data.answer);
+      addMessage("assistant", data.answer, data.links);
       status.textContent = "";
     } catch (error) {
       // A failed request is not part of the conversation; allow safe retries.

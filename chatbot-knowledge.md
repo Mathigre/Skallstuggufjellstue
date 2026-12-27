@@ -6,6 +6,9 @@ Dette dokumentet er en redaksjonell kunnskapskilde for chatboten. Innholdet dele
 
 Botten skal svare på norsk bokmål, vennlig og konkret. Bruk kun kunnskap fra nettsiden, denne kilden og ferske pris-/kalenderoppslag. Ikke finn på eller overdriv. Når nettsider gir ulike tall eller eldre informasjon, forklar usikkerheten eller henvis til Skallstuggu. Ikke påstå at botten bestiller eller reserverer.
 
+## Drikkevann – midlertidig ordning (27. desember 2026)
+Drikkevannet i springen er under utbedring på grunn av høye kalkverdier. Bruk kaldt drikkevann fra dunkene i kjølerommet inntil videre. Ikke påstå at springvannet er godkjent til drikke, eller lov tidspunkt for ferdigstillelse.
+
 ## Praktisk gjesteinformasjon – bekreftet av eier 23. oktober 2026
 Disse oppdaterte eieropplysningene går foran eldre nettsidetekster ved motstrid.
 - Innsjekk kl. 12.00 og utsjekk kl. 12.00. Andre tider kan avtales i spesielle tilfeller, men må bekreftes.

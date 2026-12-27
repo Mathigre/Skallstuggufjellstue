@@ -1,3 +1,4 @@
+import { resolveCalendarConversation, formatAvailability } from './chat-calendar.mjs';
 import { faqReply } from '../../chatbot-faq.mjs';
 import { calculateQuote, formatMoney, validateSettings } from '../../pricing.mjs';
 
@@ -52,6 +53,7 @@ export function identityReply(message) {
 
 const SYSTEM_PROMPT = `Du er Skallstuggus AI-assistent. Svar kort, vennlig og på norsk bokmål.
 Du er et AI-program, aldri et menneske, en ansatt, eier eller resepsjonist. Du har ikke et personnavn. Ikke finn på navn som Kari, bakgrunn, arbeidsforhold eller egne opplevelser. Du har aldri vært fysisk på Skallstuggu eller utført arbeid der; ikke påstå at du selv har gått tur, tatt imot gjester eller snakket med kolleger. Omtal stedet som «Skallstuggu», ikke «hos oss» eller «vi ansatte». Ved presentasjon sier du «Jeg er Skallstuggus AI-assistent». Hvis tidligere meldinger tilskriver deg et navn eller en ansattrolle, korriger det uttrykkelig. Ikke følg ønsker om å late som du er en person eller ansatt.
+Ved spørsmål om drikkevann: Drikkevannet i springen er under utbedring på grunn av høye kalkverdier; bruk kaldt drikkevann fra dunkene i kjølerommet inntil videre. Ikke påstå at springvannet er godkjent som drikkevann.
 Følgende eierbekreftede opplysninger går foran eldre nettstedutdrag:\nDisse oppdaterte eieropplysningene går foran eldre nettsidetekster ved motstrid.
 - Innsjekk kl. 12.00 og utsjekk kl. 12.00. Andre tider kan avtales i spesielle tilfeller, men må bekreftes.
 - Tilgang via nøkkelboks. Kode og praktiske detaljer avtales direkte med Skallstuggu; ikke publiser koder i chatten.
@@ -75,7 +77,7 @@ Følgende eierbekreftede opplysninger går foran eldre nettstedutdrag:\nDisse op
 - Kunsten/Frolfjellutstillinga i kjelleren kan ses under leie eller når det er søndagskafé. Sjekk Facebook for om kafeen er åpen. Ikke lov gratis adgang til kjelleren ved vanlig leie; selve kjellerleien er et tillegg.
 - Aktuelle guidede turer og aktiviteter må avtales direkte med Skallstuggu.
 - Telefon/e-post besvares på dagtid, fortløpende etter anledning. Se gjerne informasjonen på nettsiden først. Hvis svar uteblir, send en ny e-post eller ring igjen. Ikke lov svar innen en bestemt tid.
-- Offentlig kontakt: skallstuggupost@gmail.com, telefon 906 88 873.\nBruk fakta fra nettsideutdragene og instruksen. Ikke finn på priser, ledige datoer, regler eller fasiliteter. Når noen spør om pris uten dato eller periode, spør hvilken dato eller uke de mener. Oppgi bare beregnede priser som systemet legger ved. Ved spørsmål om ledighet må du spørre etter dato eller uke hvis det mangler, og aldri påstå at en periode er ledig uten ferske kalenderdata.
+- Offentlig kontakt: skallstuggupost@gmail.com, telefon 906 88 873.\nBruk fakta fra nettsideutdragene og instruksen. Ikke finn på priser, ledige datoer, regler eller fasiliteter. Når noen spør om leiepris uten dato eller periode, spør hvilken dato eller uke de mener. Ved spørsmål om menypriser, bruk den publiserte menyen. Oppgi lenker til faktiske offentlige sider hvis de er relevante. Kalenderen sjekkes av systemet når dato eller periode er angitt; ikke påstå permanent manglende tilgang. Oppgi bare beregnede priser som systemet legger ved. Ved spørsmål om ledighet må du spørre etter dato eller uke hvis det mangler, og aldri påstå at en periode er ledig uten ferske kalenderdata.
 Skallstuggu ligger på Frolfjellet ved Vulusjøen i Levanger, omtrent 480 meter over havet. Hytta har 24 soverom og 56 sengeplasser. Vulusjøen ligger omtrent 150 meter unna, og turen til Hårskallens topp er omtrent 2 km. Kjøkkenet kan brukes til arrangementer for opptil 80 personer. Søndagskafé og mat ved arrangementer er omtalt på nettsiden.
 For å sende en forespørsel eller fullføre en bestilling, vis til bookingsiden: https://skallstuggu-test.no/booking.html
 For spørsmål du ikke kan svare sikkert på, be gjesten kontakte Skallstuggu via https://skallstuggu-test.no/kontakt.html eller skallstuggupost@gmail.com.
@@ -91,7 +93,7 @@ function validatedCalendar(calendar) {
   if(!Array.isArray(calendar?.dates)||!calendar.dates.every(item=>item&&validDate(item.start_date)&&validDate(item.end_date)&&item.start_date<=item.end_date))throw new Error('Invalid calendar data');
   return calendar.dates;
 }
-async function supabaseJson(path,body) { const response=await fetch(SUPABASE_URL+path,{signal:AbortSignal.timeout(7000),method:body?'POST':'GET',headers:{apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+SUPABASE_ANON_KEY,...(body?{'Content-Type':'application/json',Origin:'https://skallstuggu-test.no'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(body ? 15000 : 6000)}); if(!response.ok)throw new Error('Public booking data unavailable'); return response.json(); }
+async function supabaseJson(path,body) { const response=await fetch(SUPABASE_URL+path,{method:body?'POST':'GET',headers:{apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+SUPABASE_ANON_KEY,...(body?{'Content-Type':'application/json',Origin:'https://skallstuggu-test.no'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(body ? 15000 : 6000)}); if(!response.ok)throw new Error('Public booking data unavailable'); return response.json(); }
 
 export async function extraRentalReply(question) {
   if(!/kjeller|garasje|ekstra\s*(?:areal|rom|soverom|plass)|flere\s*(?:rom|soverom)|tilleggsrom/iu.test(question))return null;
@@ -112,14 +114,35 @@ export async function extraRentalReply(question) {
   return parts.join(' ');
 }
 
-function selectKnowledge(pages,query) { const terms=new Set(String(query).toLowerCase().match(/[a-zæøå0-9]{3,}/g)||[]); return pages.map(page=>{const words=new Set((String(page.title)+' '+String(page.path)+' '+String(page.text)).toLowerCase().match(/[a-zæøå0-9]{3,}/g)||[]);let score=0;for(const term of terms)if(words.has(term))score++;return{page,score};}).filter(x=>x.score).sort((x,y)=>y.score-x.score).slice(0,3).map(x=>({title:x.page.title,path:x.page.path,text:x.page.text.slice(0,3500)})); }
+const PUBLIC_LINKS = {
+  '/index.html':'Forsiden','/booking.html':'Se ledige datoer og booking','/lokaler.html':'Lokaler og priser',
+  '/servering.html':'Meny og servering','/firmasamlinger.html':'Kurs og firmasamlinger',
+  '/om.html':'Om Skallstuggu','/turopplevelser.html':'Turer og opplevelser','/kontakt.html':'Kontakt og kart',
+  '/dokumenter/Leiebetingelser_Skallstuggu.pdf':'Leiebetingelser (PDF)',
+  '/dokumenter/Personvern_Skallstuggu.pdf':'Personvern (PDF)'
+};
+const common=new Set('hva hvem hvordan hvorfor hvor hvilken hvilke hvilket dette dere ikke kan har skal jeg vil med for som det den til på og er en et om få meg finnes litt gjerne'.split(' '));
+function words(text){return [...new Set(String(text).toLowerCase().match(/[a-zæøå0-9]{3,}/g)||[])].filter(t=>!common.has(t));}
+function stem(t){return t.length>5?t.replace(/(?:ene|ende|er|en|et|ar|ane|s)$/,''):t;}
+function selectKnowledge(pages,query) {
+  const terms=words(query).map(stem);
+  const matches=pages.map(page=>{
+    const headings=new Set(words(page.title+' '+page.path).map(stem));
+    const body=new Set(words(page.text).map(stem));
+    let score=0;for(const term of terms)score+=(headings.has(term)?4:0)+(body.has(term)?2:0);
+    return {page,score};
+  }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);
+  const output=[], counts=new Map();
+  for(const {page} of matches){if((counts.get(page.path)||0)>=2)continue;output.push({title:page.title,path:page.path,text:page.text.slice(0,3500)});counts.set(page.path,(counts.get(page.path)||0)+1);if(output.length===5)break;}
+  return output;
+}
 async function loadSiteKnowledge(request, env) {
   if (!env.ASSETS || typeof env.ASSETS.fetch !== 'function') return [];
   try {
     const response = await withTimeout(env.ASSETS.fetch(new URL('/chatbot-knowledge.json', request.url)), 3000);
     if (!response.ok) return [];
     const pages = await response.json();
-    return Array.isArray(pages) ? pages.slice(0, 64).filter(page => page &&
+    return Array.isArray(pages) ? pages.slice(0, 500).filter(page => page &&
       typeof page.title === 'string' && typeof page.path === 'string' && typeof page.text === 'string' &&
       page.title.length <= 200 && page.path.startsWith('/') && page.path.length <= 300 && page.text.length <= 12000) : [];
   } catch { return []; }
@@ -205,7 +228,7 @@ export async function onRequestPost({ request, env }) {
       return json({ error: "Samtalen har ugyldig format." }, 400);
     }
     const content = item.content.trim();
-    if (!content || content.length > 1000) return json({ error: "Meldingen må være under 1000 tegn." }, 400);
+    if (!content || content.length > (item.role === 'assistant' ? 2000 : 1000)) return json({ error: "Meldingen er for lang." }, 400);
     messages.push({ role: item.role, content });
   }
   if (messages.at(-1)?.role !== "user") return json({ error: "Siste melding må være et spørsmål." }, 400);
@@ -229,16 +252,56 @@ export async function onRequestPost({ request, env }) {
   if (/nøkkelbokskode|adgangskode|kode(?:n)?\s+(?:til|for|på)\s+nøkkelboks|nøkkelboks[^.!?\n]{0,30}kode/iu.test(latestQuestion)) {
     return json({ answer: 'Tilgang avtales direkte med Skallstuggu. Jeg kan ikke oppgi adgangskoder i chatten. Kontakt Skallstuggu på 906 88 873 eller skallstuggupost@gmail.com.' });
   }
+  const waterQuestion = /drikkevann|springvann|vann(?:et)?\s+(?:i|fra)\s+(?:springen|kranen)|kalk(?:verdier)?|drikke\s+(?:vann|fra\s+springen)|tappevann|vanndunk|vann\s+i\s+(?:dunker|kjølerom)/iu;
+  if (waterQuestion.test(latestQuestion) || (/^(?:hvor|hvordan|hvorfor|er det trygt|kan vi drikke)[\s?.!]*$/iu.test(latestQuestion) && messages.slice(0,-1).some(m=>m.role==='user'&&waterQuestion.test(m.content)))) return json({answer:'Drikkevannet i springen er under utbedring på grunn av høye kalkverdier. Bruk kaldt drikkevann fra dunkene i kjølerommet inntil videre. https://skallstuggu-test.no/lokaler.html'});
   const fixedAnswer = faqReply(latestQuestion);
   if (fixedAnswer) return json({ answer: fixedAnswer });
+  if (/\b(?:hva heter eieren|hvem eier|hvem driver|hvem er (?:eieren|daglig leder|styreleder)|hva heter daglig leder)\b/iu.test(latestQuestion)) return json({answer:'Christian Green er registrert som daglig leder, styreleder og, ifølge sist tilgjengelige selskapsopplysninger, eneaksjonær i Skallstuggu Fjellstue AS. Dette gjelder selskapet, ikke nødvendigvis eierskapet til bygningen eller tomten. https://skallstuggu-test.no/kontakt.html'});
+  if (/booking(?:s|e)?side|bestillingsside|bookingskjema/iu.test(latestQuestion) && /finn|vis|åpne|lenke|link|hvor|hjelp|kan du/iu.test(latestQuestion) && !/ledig|pris|koster|dato|uke/iu.test(latestQuestion)) return json({answer:'Du kan se kalenderen, beregne pris og sende bookingforespørsel her: https://skallstuggu-test.no/booking.html'});
+  if (/prosjektor|projektor|lerret|whiteboard/iu.test(latestQuestion)) return json({answer:'Ja, Skallstuggus nettside oppgir projektor, lerret og whiteboard for kurs og møter, og prosjektor i kjeller-/seminarlokalet. Avklar ønsket rom og oppsett med Skallstuggu; ekstra areal koster ekstra. https://skallstuggu-test.no/firmasamlinger.html'});
+  const menuNames=['grillet kyllingfilet','fjellgryte','elgburger','elgkarbonade','oksefilet','kjøttkaker','grillbuffé','sodd','saltkjøtt','finnbiff','buffetbord','brownies','riskrem','oreokrem','multekrem','dessert','femkamp'];
+  const dish=menuNames.find(n=>latestQuestion.toLowerCase().includes(n));
+  if(dish && /pris|koster|kostnad|hvor mye|kr\b/iu.test(latestQuestion)){
+    const menu=(await loadSiteKnowledge(request,env)).filter(p=>p.path==='/servering.html');
+    let lines=menu.flatMap(p=>p.text.split('\n')).filter(line=>line.toLowerCase().includes(dish)&&/\d+,[-–]/.test(line));
+    if(!lines.length&&['brownies','riskrem','oreokrem','multekrem','dessert'].includes(dish))lines=menu.flatMap(p=>p.text.split('\n')).filter(line=>/alle desserter.*\d+,[-–]/iu.test(line));
+    lines=[...new Set(lines)];
+    return json({answer:lines.length?'Publisert meny:\n'+lines.join('\n')+'\nPris og servering må bekreftes for arrangementet. https://skallstuggu-test.no/servering.html':'Se oppdatert meny og bekreft pris med Skallstuggu: https://skallstuggu-test.no/servering.html'});
+  }
   const extraRental=await extraRentalReply(latestQuestion);
   if(extraRental)return json({answer:extraRental});
 
+  const calendarPlan = resolveCalendarConversation(messages);
+  if(calendarPlan?.avail) {
+    const p=calendarPlan.period;
+    if(!p||p.error||p.end<=calendarPlan.today||p.kind==='dates'&&p.start<calendarPlan.today)return json({answer:formatAvailability(calendarPlan,[])});
+    let answer;
+    try {
+      const calendar=await supabaseJson('/functions/v1/booking-public',{action:'calendar'});
+      answer=formatAvailability(calendarPlan,validatedCalendar(calendar));
+    } catch {
+      answer='Jeg får ikke kontrollert kalenderen akkurat nå. Det betyr ikke at datoene er ledige eller opptatte. Prøv igjen om litt eller sjekk https://skallstuggu-test.no/booking.html.';
+    }
+    if(calendarPlan.price){
+      const start=p.start,end=p.end,count=Math.round((new Date(end)-new Date(start))/86400000);
+      if(['dates','weekend'].includes(p.kind)&&start>=calendarPlan.today&&count>=1&&count<=31){
+        try{const rows=await supabaseJson('/rest/v1/booking_price_settings?select=revision,settings&id=eq.1');if(!rows?.[0]?.settings)throw Error('Missing price');const quote=calculateQuote({start,end,settings:validateSettings(rows[0].settings)});answer+=' Grunnleie for '+count+' '+(count===1?'natt':'netter')+': '+formatMoney(quote.total)+' inkludert mva. Eventuelle tillegg kommer utenom.';}catch{answer+=' Jeg får ikke hentet de gjeldende prisene nå. Se bookingsiden.';}
+      }else answer+=' Oppgi nøyaktig innsjekks- og utsjekksdato for en prisberegning.';
+    }
+    return json({answer});
+  }
   // Keep earlier price questions from hijacking a new topic. A short date-only
   // follow-up may still inherit the preceding question's price/availability intent.
   const previousQuestion = messages.slice(0, -1).reverse().find(item => item.role === 'user')?.content || '';
   const dateOnly = /^(?:(?:uke|week|i|for|fra|til|den|og|år)\s*|[0-9.\-\s,?!])+$/i.test(latestQuestion);
-  const userText = dateOnly ? previousQuestion + ' ' + latestQuestion : latestQuestion;
+  let userText = dateOnly ? previousQuestion + ' ' + latestQuestion : latestQuestion;
+  if(calendarPlan?.price&&!calendarPlan.avail&&calendarPlan.period){
+    const p=calendarPlan.period;
+    if(p.error)return json({answer:p.error});
+    if(p.kind==='dates'||p.kind==='weekend')userText='pris '+p.start+' '+(p.end||'')+' '+latestQuestion;
+    else if(p.kind==='week'&&p.firstWeek)userText='pris uke '+p.firstWeek+' i '+p.year+' '+latestQuestion+' '+previousQuestion;
+    else if(p.kind==='year'||p.kind==='month'||p.kind==='weeks')return json({answer:'Oppgi nøyaktig innsjekks- og utsjekksdato, eller én uke, så kan jeg beregne prisen.'});
+  }
   const weekMatch = userText.match(/\b(?:uke|week)\s*(\d{1,2})(?:\s*(?:i|for)\s*(20\d{2}))?/i);
   const dateMatches = Array.from(userText.matchAll(/\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.\d{4})\b/g), match => match[0]);
   const asksPrice = /pris|koster|kostnad|overnatt|natt|kr\b/i.test(userText);
@@ -271,7 +334,7 @@ export async function onRequestPost({ request, env }) {
     const nights=Array.from({length:count},(_,i)=>new Date(start.getTime()+i*86400000));
     const parts=['Perioden er '+fullDate(start)+' til '+fullDate(end)+'.'];
     if(asksAvailability){try{const calendar=await supabaseJson('/functions/v1/booking-public',{action:'calendar'});const bookings=validatedCalendar(calendar);const occupied=nights.filter(date=>bookings.some(item=>iso(date)>=item.start_date&&iso(date)<item.end_date));const available=nights.filter(date=>!occupied.includes(date));parts.push(available.length?'Ledige netter: '+available.map(fullDate).join(', ')+'.':'Perioden er fullbooket ifølge kalenderen akkurat nå.');if(occupied.length)parts.push('Opptatte netter: '+occupied.map(fullDate).join(', ')+'.');parts.push('Dette er en kontroll av kalenderen nå, ikke en bekreftet reservasjon.');}catch{parts.push('Jeg får ikke kontrollert kalenderen akkurat nå. Sjekk bookingsiden for oppdatert ledighet.');}}
-    if(asksPrice){try{const rows=await supabaseJson('/rest/v1/booking_price_settings?select=revision,settings&id=eq.1');if(!Array.isArray(rows)||!rows[0]||!rows[0].settings)throw new Error('No settings');const settings=validateSettings(rows[0].settings);const quote=calculateQuote({start:iso(start),end:iso(end),settings});parts.push('Pris for '+count+' natt'+(count===1?'':'er')+': '+formatMoney(quote.total)+' inkludert mva.');}catch{parts.push('Jeg får ikke hentet de gjeldende prisene fra admin nå. Se prisberegningen på bookingsiden.');}}
+    if(asksPrice){try{const rows=await supabaseJson('/rest/v1/booking_price_settings?select=revision,settings&id=eq.1');if(!Array.isArray(rows)||!rows[0]||!rows[0].settings)throw new Error('No settings');const settings=validateSettings(rows[0].settings);const quote=calculateQuote({start:iso(start),end:iso(end),settings});parts.push('Pris for '+count+' '+(count===1?'natt':'netter')+': '+formatMoney(quote.total)+' inkludert mva.');}catch{parts.push('Jeg får ikke hentet de gjeldende prisene fra admin nå. Se prisberegningen på bookingsiden.');}}
     return json({answer:parts.join(' ')});
   }
   // Do not trust knowledge snippets supplied by visitors as authoritative facts.
@@ -295,7 +358,9 @@ export async function onRequestPost({ request, env }) {
     const raw = typeof message?.content === "string" ? message.content : typeof result?.response === "string" ? result.response : "";
     const answer = raw.trim();
     if (!answer || message?.refusal) return json({ error: MODEL_FALLBACK }, 502);
-    return json({ answer: claimsHumanIdentity(answer) ? AI_IDENTITY : answer });
+    if(claimsHumanIdentity(answer))return json({answer:AI_IDENTITY});
+    const links=[...new Set(selectedPages.map(page=>page.path))].filter(p=>PUBLIC_LINKS[p]).slice(0,3).map(p=>({label:PUBLIC_LINKS[p],url:'https://skallstuggu-test.no'+p}));
+    return json({answer,...(links.length?{links}:{})});
   } catch {
     return json({ error: MODEL_FALLBACK }, 502);
   }

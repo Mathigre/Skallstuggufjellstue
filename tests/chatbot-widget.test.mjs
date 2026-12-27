@@ -20,7 +20,7 @@ function createWidget(responseFactory) {
     requests.push({url,body:JSON.parse(options.body)});
     return responseFactory(requests.length);
   };
-  vm.runInNewContext(script, {document, fetch, AbortSignal, Error});
+  vm.runInNewContext(script, {document, fetch, AbortSignal, Error, URL});
   async function send(text) {
     root.querySelector('input').value = text;
     await root.querySelector('form').handlers.submit({preventDefault(){}});
@@ -70,4 +70,17 @@ test('AI identity is visible before any interaction and on every bot reply',asyn
   await send('Hvor ligger hytta?');
   assert.equal(root.querySelector('.messages').children[0].textContent,'Hvor ligger hytta?');
   assert.equal(root.querySelector('.messages').children[1].textContent,'AI-assistent: Hytta ligger på Frolfjellet.');
+});
+
+test('bot renders named approved links as safe clickable anchors, not raw URLs',async()=>{
+  const {send,root}=createWidget(()=>Response.json({answer:'Bestill her: https://skallstuggu-test.no/booking.html. [Svindel](https://evil.example/booking.html)',links:[{url:'https://skallstuggu-test.no/kontakt.html'},{url:'https://evil.example/'}]}));
+  await send('booking');
+  const bubble=root.querySelector('.messages').children[1];
+  const all=bubble.children.flatMap(n=>[n,...n.children]);
+  const anchors=all.filter(n=>n.href);
+  assert.equal(anchors.length,2);
+  assert.equal(anchors[0].href,'https://skallstuggu-test.no/booking.html');
+  assert.equal(anchors[0].textContent,'Se ledige datoer og booking');
+  assert.equal(anchors[1].textContent,'Kontakt og kart');
+  assert.ok(all.every(n=>!n.textContent.includes('evil.example')));
 });
