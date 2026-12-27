@@ -21,7 +21,7 @@ for (const entry of await readdir(root, { withFileTypes: true })) {
       recursive: true,
       filter: (source) => {
         const relative = path.relative(root, source).split(path.sep);
-        return !relative.includes('scribe-scanner') && !relative.includes('node_modules');
+        return !relative.includes('scribe-scanner') && !relative.includes('node_modules') && relative.join('/') !== 'admin/kvitteringer.html';
       },
     });
     continue;
