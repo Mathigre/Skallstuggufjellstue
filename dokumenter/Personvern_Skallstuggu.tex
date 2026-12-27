@@ -26,7 +26,7 @@
 \begin{center}
 {\LARGE\textbf{Personvernerklæring}}\\[6pt]
 {\large Skallstuggu Fjellstue -- Frolfjellet, Levanger}\\[6pt]
-\small Sist oppdatert: 12. oktober 2026
+\small Sist oppdatert: 27. desember 2026
 \end{center}
 
 \section{1. Hvem er ansvarlig?}
@@ -67,11 +67,20 @@ Den private bookinglenken gir tilgang til opplysninger om bestillingen og tilhø
 \item Supabase: lagring og behandling av bookingopplysninger, meldinger, tilgang og tekniske funksjoner. Hoveddatabasen er plassert i regionen eu-west-1 i Irland.
 \item Resend: utsending av bookingrelaterte e-poster. Tjenesten mottar nødvendig mottakeradresse og innhold i e-posten, inkludert eventuell privat bookinglenke.
 \item Fiken: kunde- og fakturahåndtering. Nødvendige kunde- og fakturaopplysninger registreres der når vi bruker tjenesten for bestillingen. Testløsningen er koblet til et testforetak.
-\item Google Kalender og våre e-posttjenester: administrasjon av reservasjoner og korrespondanse. Relevante navn, datoer og kundenotater kan inngå.
-\item GitHub Pages og leverandører som leverer nettsidens tekniske filer: publisering og levering av nettsiden. Ved besøk mottar disse tekniske opplysninger som IP-adresse og forespurt ressurs.
+\item Google Kalender og Gmail: administrasjon av reservasjoner og korrespondanse. Relevante navn, datoer og kundenotater kan inngå. Gmail-integrasjonen er nærmere beskrevet nedenfor.
+\item Cloudflare og leverandører som leverer nettsidens tekniske filer: publisering og levering av nettsiden. Ved besøk mottar disse tekniske opplysninger som IP-adresse og forespurt ressurs.
 \end{itemize}
 Opplysninger gis bare til medarbeidere og leverandører med tjenstlig behov, eller når vi er pålagt å utlevere dem. Vi selger ikke personopplysninger. Databehandlere skal behandle opplysninger etter våre instrukser og gjeldende databehandlervilkår.
 
+
+\section{5a. Gmail-integrasjonen og mailassistenten}
+Kun Skallstuggus egen fellespostkasse (skallstuggupost@gmail.com) kan kobles til mailadministrasjonen. Autoriserte administratorer gir Google-tillatelse til lesetilgang (Gmail API, \texttt{gmail.readonly}). Nettsidens besøkende trenger ikke å logge inn med Google.
+
+Integrasjonen henter nye innkommende og utgående e-poster etter tilkobling. Avsender, mottakeropplysninger, emne, dato, meldingsidentifikatorer, tekstinnhold, etiketter og opplysninger om eventuelle vedlegg (filnavn, type og størrelse) kan lagres i administrasjonssystemet i Supabase. Selve vedleggsfilene lastes ikke ned av integrasjonen. Utkast importeres ikke. Importen brukes til å samle henvendelser, følge opp bestillinger og finne relevant korrespondanse. Gmail-tilgangen er kun lesetilgang; e-poster slettes eller endres ikke i Gmail av integrasjonen. Svar som en administrator sender fra systemet, går via Resend.
+
+Mailassistenten bruker lokale regler i den innloggede nettleseren for å sortere og prioritere e-post. AI-funksjonen kan tolke generelle søkehensikter, men e-postinnhold, avsenderopplysninger og emner sendes ikke til AI-modellen. Ingen e-post sorteres bort eller slettes av AI. Den offentlige AI-assistenten har ikke tilgang til Gmail eller kundemeldinger. Opplysninger fra Google brukes til den beskrevne e-postfunksjonen, ikke til annonsering, videresalg eller trening av generelle AI-modeller. Behandling og eventuell overføring av opplysninger mottatt gjennom Google API-er skal følge \href{https://developers.google.com/terms/api-services-user-data-policy}{Google API Services User Data Policy}, inkludert kravene til Limited Use.
+
+Google-tilgangen gis gjennom OAuth, ikke ved å dele Gmail-passord. Tillatelsen lagres på serveren i beskyttet lagring og kan brukes for automatisk synkronisering. En administrator kan slå av synkroniseringen i Mail, og Google-kontoens innehaver kan trekke tilbake tillatelsen i \href{https://myaccount.google.com/connections}{Google-kontoinnstillingene}. Dette stopper videre import, men sletter ikke automatisk meldingskopier som allerede er importert. For innsyn eller sletting gjelder avsnitt 7 og 9. Henvendelser om Google-data kan sendes til skallstuggupost@gmail.com.
 
 \section{6. Behandling utenfor EØS}
 Selv om hoveddatabasen ligger i Irland, bruker vi internasjonale leverandører. E-postlevering, drift, støtte og underleverandører kan innebære behandling utenfor EØS, blant annet i USA. Supabase har også virksomhet i Singapore.
@@ -97,6 +106,8 @@ Sletting gjennomføres ved gjennomgang av bookingløsningen, kalenderen, e-post 
 Nettsiden bruker tekniske tjenester for å levere innhold og behandle forespørsler. Disse mottar blant annet IP-adresse, tidspunkt og tekniske forespørsler. Bookingløsningen begrenser antall forespørsler for å motvirke misbruk. Administratorinnlogging bruker lokal nettleserlagring for å holde administratoren innlogget.
 
 På kontaktsiden ligger et innebygd Google-kart. Når kartet lastes, sendes tekniske opplysninger til Google, som behandler dem etter sine egne personvernvilkår. Se https://policies.google.com/privacy. Vi bruker ikke kartet til å motta din posisjon.
+
+Nettsiden har en offentlig AI-assistent levert gjennom Cloudflare Workers AI. Spørsmål og nødvendig samtalekontekst behandles for å besvare henvendelsen. Ikke oppgi sensitive opplysninger, bookinglenker eller personlige kontaktopplysninger i chatten. AI-assistenten kan kontrollere offentlige ledighetsdatoer og priser, men har ikke tilgang til kundenavn, private bookingmeldinger eller Gmail.
 
 Erklæringen gir ikke samtykke til analyse- eller markedsføringssporing. Dersom slike funksjoner tas i bruk, må informasjon og eventuelt samtykke håndteres før de aktiveres.
 
