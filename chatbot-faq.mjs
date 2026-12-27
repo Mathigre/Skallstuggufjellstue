@@ -631,7 +631,7 @@ export const faqTopics = [
   },
   {
     "id": "avbestilling",
-    "answer": "For avbestilling, endring av dato og eventuell refusjon, se leievilkårene: https://skallstuggu-test.no/lokaler.html. Kontakt Skallstuggu om egen bestilling; jeg kan ikke endre eller kansellere den.",
+    "answer": "Ifølge leievilkårene for nye avtaler fra 12. oktober 2026: over 60 dager før ankomst: 0 %; 60–46 dager: 20 %; 45–31 dager: 50 %; 30 dager eller mindre: 100 % av avtalt leie. Nettoinntekt fra ny utleie og sparte kostnader trekkes fra; ubrukte tillegg belastes ikke. Tidligere eller særskilte avtaler kan ha andre vilkår. Avbestill skriftlig og kontakt Skallstuggu om egen bestilling. https://skallstuggu-test.no/dokumenter/Leiebetingelser_Skallstuggu.pdf",
     "questions": [
       "Hvordan avbestiller jeg?",
       "Kan jeg endre bestillingen?",

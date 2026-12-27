@@ -49,7 +49,7 @@ async function addChatWidget(directory, relative = "") {
     if (!entry.isFile() || !entry.name.endsWith('.html') || entry.name === 'admin.html') continue;
     const html = await readFile(file, 'utf8');
     if (html.includes('/chatbot-widget.js') || !html.includes('</body>')) continue;
-    await writeFile(file, html.replace('</body>', '  <script src="/chatbot-widget.js?v=identity20261227" defer></script>\n</body>'));
+    await writeFile(file, html.replace('</body>', '  <script src="/chatbot-widget.js?v=assistant20261227" defer></script>\n</body>'));
   }
 }
 
@@ -80,24 +80,37 @@ await addPublicAppIcons(output);
 // Build a text index from public pages plus the separately maintained chatbot knowledge source.
 // The markdown file is not copied as a standalone website page. Each heading becomes its own
 // retrieval document so the Worker can select the most relevant material for a visitor question.
-async function collectPublicPages(directory, relative = '', pages = []) {
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const file = path.join(directory, entry.name);
-    const rel = path.posix.join(relative, entry.name);
-    if (entry.isDirectory()) { if (entry.name !== 'admin') await collectPublicPages(file, rel, pages); continue; }
-    if (!entry.isFile() || !entry.name.endsWith('.html') || entry.name === 'admin.html') continue;
-    const html = await readFile(file, 'utf8');
-    const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || rel).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    let plain = html.replace(/<(script|style|noscript|svg|nav|footer)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-      .replace(/<br\s*\/?\s*>|<\/(p|div|section|article|h[1-6]|li|tr)>/gi, '\n').replace(/<[^>]+>/g, ' ')
-      .replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
-      .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'");
-    plain = plain.split('\n').map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, 12000);
-    if (plain.length > 60) pages.push({ title, path: '/' + rel, text: plain });
+const visitorPages = ['index.html','booking.html','firmasamlinger.html','kontakt.html','lokaler.html','om.html','servering.html','turopplevelser.html'];
+const decode = text => text.replace(/&nbsp;|&#160;/gi,' ').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>').replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'");
+function chunks(title, route, text) {
+  const result=[]; let group=[];
+  const flush=()=>{if(group.length){result.push({title,path:route,text:group.join('\n')});group=[];}};
+  for(const line of text.split('\n').map(line=>line.replace(/\s+/g,' ').trim()).filter(Boolean)) {
+    for(let n=0;n<line.length;n+=1800){const part=line.slice(n,n+1800);if(group.join('\n').length+part.length>2400)flush();group.push(part);}
   }
-  return pages;
+  flush(); return result;
 }
-const publicPages = await collectPublicPages(output);
+const publicPages=[];
+for(const rel of visitorPages){
+  const html=await readFile(path.join(output,rel),'utf8');
+  const title=decode((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]||rel).trim());
+  const main=html.replace(/<!--[\s\S]*?-->/g,' ').replace(/<(script|style|noscript|svg|nav|footer|head|header)\b[^>]*>[\s\S]*?<\/\1>/gi,' ');
+  const text=decode(main.replace(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/gi,'\n@@HEADING@@$1\n')
+    .replace(/<br\s*\/?\s*>|<\/(p|div|section|article|li|tr|aside)>/gi,'\n').replace(/<\/(td|th)>/gi,' | ')
+    .replace(/<[^>]+>/g,' '));
+  let heading=title, lines=[];
+  const flush=()=>{publicPages.push(...chunks(heading,'/'+rel,lines.join('\n')));lines=[];};
+  for(const line of text.split('\n')){if(line.includes('@@HEADING@@')){flush();heading=(title+' – '+line.replace('@@HEADING@@','').trim()).slice(0,200);}else lines.push(line);}
+  flush();
+}
+// Only use PDF text snapshots if they correspond to the actual published PDF.
+const {createHash}=await import('node:crypto');
+const documents=JSON.parse(await readFile(path.join(root,'scripts','chatbot-public-docs.json'),'utf8'));
+for(const doc of documents){
+  const bytes=await readFile(path.join(output,'dokumenter',doc.name));
+  if(createHash('sha256').update(bytes).digest('hex')!==doc.sha256){console.warn('Skipping outdated chatbot PDF text:',doc.name);continue;}
+  for(const [i,text] of doc.pages.entries())publicPages.push(...chunks(doc.title+' – side '+(i+1),'/dokumenter/'+doc.name,text));
+}
 const knowledgeSource = await readFile(path.join(root, 'chatbot-knowledge.md'), 'utf8');
 for (const section of knowledgeSource.split(/^##\s+/m).slice(1)) {
   const [headingLine, ...bodyLines] = section.split('\n');
@@ -105,11 +118,7 @@ for (const section of knowledgeSource.split(/^##\s+/m).slice(1)) {
   const text = bodyLines.join('\n').trim();
   if (!heading || text.length < 40 || heading === 'Kilder og vedlikehold' || heading === 'Praktisk sikkerhet for boten') continue;
   const slug = heading.toLowerCase().replace(/[^a-z0-9æøå]+/g, '-').replace(/^-|-$/g, '');
-  publicPages.push({
-    title: 'Skallstuggu kunnskapsbase: ' + heading,
-    path: '/kunnskapskilde/' + slug,
-    text: text.slice(0, 12000),
-  });
+  publicPages.push(...chunks('Skallstuggu kunnskapsbase: ' + heading, '/kunnskapskilde/' + slug, text));
 }
 await writeFile(path.join(output, 'chatbot-knowledge.json'), JSON.stringify(publicPages), 'utf8');
 
