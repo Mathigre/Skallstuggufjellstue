@@ -1,0 +1,21 @@
+.mail-assistant{margin:18px 0 22px;background:white;border:1px solid #e0d8cc;border-left:4px solid #8b4a2b;border-radius:12px;padding:16px 20px;color:#3b312a}
+.mail-assistant header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.mail-assistant h2{margin:0 0 6px;font-size:1.18rem}
+.mail-assistant-note{font-size:.85rem;color:#6c6259;line-height:1.45;margin:6px 0}
+.mail-assistant-badge{background:#f4ece3;color:#6a4b35;border-radius:6px;padding:5px 8px;white-space:nowrap;font-size:.76rem;font-weight:700}
+.mail-assistant form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:12px 0}
+.mail-assistant form input{width:100%;border:1px solid #d7cbbd;border-radius:8px;padding:11px 12px;box-sizing:border-box;font:inherit}
+.mail-assistant form button{background:#8b4a2b;color:white;font-weight:600}
+.mail-assistant-quick,.mail-assistant-counts{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.mail-assistant .mail-assistant-quick button,.mail-assistant .mail-assistant-chip{font-size:.83rem;padding:7px 10px;background:#faf6f0;border:1px solid #e2d6c8}
+.mail-assistant .mail-assistant-chip{border-color:#cdb7a1;font-weight:600}
+.mail-assistant-summary{margin:10px 0 4px;font-weight:700}
+.mail-assistant-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:8px;max-height:360px;overflow:auto;margin:10px 0}
+.mail-assistant-result{border:1px solid #e4d9cc;background:#fff;border-radius:8px;padding:11px;color:#41352a;text-decoration:none;overflow-wrap:anywhere}
+.mail-assistant-result:hover{border-color:#8b4a2b}
+.mail-assistant-result strong,.mail-assistant-result span{display:block}
+.mail-assistant-result span{font-size:.8rem;color:#716257;margin-top:5px;line-height:1.4}
+.mail-assistant-result .mail-assistant-tags{color:#674528;font-weight:650}
+.mail-assistant-result .mail-assistant-open{color:#8b4a2b;font-weight:700}
+.mail-assistant-warning{color:#9d3029;background:#fff1eb;padding:8px;border-radius:6px;font-size:.9rem}
+@media(max-width:600px){.mail-assistant{padding:12px}.mail-assistant form{grid-template-columns:1fr}.mail-assistant-grid{grid-template-columns:1fr;max-height:330px}.mail-assistant header{flex-wrap:wrap}}
