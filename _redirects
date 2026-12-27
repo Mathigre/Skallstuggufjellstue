@@ -1,1 +1,6 @@
 /admin/booking.html /admin/admin.html 302
+/admin/kvitteringer /admin/admin.html 302
+/admin/kvitteringer.html /admin/admin.html 302
+/admin/scribe-scanner /admin/admin.html 302
+/admin/scribe-scanner/ /admin/admin.html 302
+/admin/scribe-scanner/index.html /admin/admin.html 302
