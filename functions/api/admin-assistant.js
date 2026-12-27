@@ -155,7 +155,7 @@ async function fetchJson(path,headers) {
  if(!response.ok)throw Error('Upstream rejected');
  return {data:await response.json(),range:response.headers.get('Content-Range')};
 }
-async function verifyAdmin(token) {
+export async function verifyAdmin(token) {
  const headers={apikey:ANON,Authorization:token};
  const {data:user}=await fetchJson('/auth/v1/user',headers);
  if(!UUID.test(user?.id||'')||user.is_anonymous)return null;
