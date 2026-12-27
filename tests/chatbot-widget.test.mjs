@@ -62,3 +62,12 @@ test('actual widget handles rate limit and network failures without technical de
   assert.doesNotMatch(root.querySelector('.status').textContent,/internal network error/);
   assert.equal(root.querySelector('form button').disabled,false);
 });
+
+test('AI identity is visible before any interaction and on every bot reply',async()=>{
+  assert.match(script,/Dette er en AI-assistent, ikke en ansatt/);
+  assert.match(script,/Hei! Jeg er Skallstuggus AI-assistent/);
+  const {send,root}=createWidget(()=>Response.json({answer:'Hytta ligger på Frolfjellet.'}));
+  await send('Hvor ligger hytta?');
+  assert.equal(root.querySelector('.messages').children[0].textContent,'Hvor ligger hytta?');
+  assert.equal(root.querySelector('.messages').children[1].textContent,'AI-assistent: Hytta ligger på Frolfjellet.');
+});

@@ -48,9 +48,9 @@
     <button class="launcher" type="button" aria-haspopup="dialog" aria-expanded="false">Spør Skallstuggus AI-bot</button>
     <section class="panel" role="dialog" aria-label="Spør Skallstuggus AI-bot" hidden>
       <header><strong>Spør Skallstuggus AI-bot</strong><button class="close" type="button" aria-label="Lukk chat">×</button></header>
-      <p class="notice">Svarene bygger på offentlig informasjon. Jeg kan sjekke ledighet, men ikke opprette eller bekrefte bestillinger.</p>
+      <p class="notice">Dette er en AI-assistent, ikke en ansatt. Svarene bygger på offentlig informasjon. AI kan ta feil og kan ikke opprette eller bekrefte bestillinger.</p>
       <div class="messages" aria-live="polite">
-        <div class="bubble bot">Hei! Spør meg om Skallstuggu, priser eller ledige datoer.</div>
+        <div class="bubble bot">Hei! Jeg er Skallstuggus AI-assistent. Spør om Skallstuggu, priser eller ledige datoer.</div>
       </div>
       <div class="status" aria-live="polite"></div>
       <form><input name="message" maxlength="1000" autocomplete="off" placeholder="Skriv et spørsmål…" aria-label="Skriv et spørsmål" required><button type="submit">Send</button></form>
@@ -77,7 +77,7 @@
   function addMessage(role, text) {
     const bubble = document.createElement("div");
     bubble.className = "bubble " + (role === "user" ? "user" : "bot");
-    bubble.textContent = text;
+    bubble.textContent = role === "user" ? text : "AI-assistent: " + text;
     messagesEl.append(bubble);
     messagesEl.scrollTop = messagesEl.scrollHeight;
     return bubble;
